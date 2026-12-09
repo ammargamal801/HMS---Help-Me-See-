@@ -1,0 +1,4 @@
+English clips generated locally using Kokoro-82M (voice af_heart) by Hexgrad, Apache License 2.0. Playback uses only the bundled PCM audio.
+Model: https://huggingface.co/hexgrad/Kokoro-82M
+Voice grades: https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md
+ONNX export: https://github.com/thewh1teagle/kokoro-onnx

@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Help Me See</string>
+    <item type="id" name="description_toggle"/>
+    <item type="id" name="repeat_result"/>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">#F6F7F2</item>
+        <item name="android:navigationBarColor">#E9EEFB</item>
+        <item name="android:windowBackground">#F6F7F2</item>
+        <item name="android:colorAccent">#2045D4</item>
+    </style>
+</resources>
