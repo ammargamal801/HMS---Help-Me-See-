@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application' version '8.11.1'
+    id 'com.google.gms.google-services' version '4.4.3'
 }
 
 android {
@@ -23,4 +24,7 @@ android {
 
 dependencies {
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'
+    implementation platform('com.google.firebase:firebase-bom:34.0.0')
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-firestore'
 }
