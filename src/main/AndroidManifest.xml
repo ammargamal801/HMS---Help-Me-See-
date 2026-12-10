@@ -1,14 +1,51 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.CAMERA"/>
-    <uses-feature android:name="android.hardware.camera" android:required="true"/>
-    <application android:extractNativeLibs="true" android:label="@string/app_name" android:icon="@drawable/app_icon"
-        android:theme="@style/AppTheme" android:supportsRtl="true" android:allowBackup="false">
-        <activity android:name=".HomeActivity" android:exported="true">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="true" />
+
+    <application
+        android:extractNativeLibs="true"
+        android:label="@string/app_name"
+        android:icon="@drawable/app_icon"
+        android:theme="@style/AppTheme"
+        android:supportsRtl="true"
+        android:allowBackup="false">
+
+        <!-- Login: First screen -->
+        <activity
+            android:name=".LoginActivity"
+            android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".MainActivity" android:exported="false"/>
+
+        <!-- Sign Up -->
+        <activity
+            android:name=".SignUpActivity"
+            android:exported="false" />
+
+        <!-- Home -->
+        <activity
+            android:name=".HomeActivity"
+            android:exported="false" />
+
+        <!-- Camera / Object Detection -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false" />
+
+        <!-- B2: Caregiver mode -->
+        <activity android:name=".CaregiverActivity" android:exported="false"/>
+        <activity android:name=".UserCaregiversActivity" android:exported="false"/>
+
     </application>
+
 </manifest>
