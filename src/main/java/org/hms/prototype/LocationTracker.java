@@ -29,6 +29,9 @@ public final class LocationTracker {
     /** One update every 30 seconds, as required by Task 2B. */
     public static final long DEFAULT_INTERVAL_MS = 30_000L;
 
+    /** A fix older than this is shown on screen but never handed to the uploader. */
+    private static final long MAX_UPLOAD_AGE_MS = 60_000L;
+
     /** Receives results. Both methods are called on the main thread. */
     public interface Listener {
         /** timeMillis is the time of the location fix (milliseconds since 1970). */
@@ -129,7 +132,9 @@ public final class LocationTracker {
         if (time < lastDeliveredTime) return; // ignore an older fix that arrives late
         lastDeliveredTime = time;
         listener.onLocation(location.getLatitude(), location.getLongitude(), time);
-        if (uploader != null) {
+        // Never upload an old cached position as if it were current.
+        boolean fresh = System.currentTimeMillis() - time <= MAX_UPLOAD_AGE_MS;
+        if (uploader != null && fresh) {
             uploader.upload(location.getLatitude(), location.getLongitude(), time);
         }
     }
