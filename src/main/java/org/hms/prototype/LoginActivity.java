@@ -29,6 +29,8 @@ public class LoginActivity extends Activity {
         auth = FirebaseAuth.getInstance();
         db = FirebaseFirestore.getInstance();
 
+        Speaker.init(this);
+
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(40, 40, 40, 40);
@@ -76,6 +78,12 @@ public class LoginActivity extends Activity {
             );
             startActivity(intent);
         });
+
+        // Auto Login
+        if (auth.getCurrentUser() != null) {
+            String uid = auth.getCurrentUser().getUid();
+            getUserRole(uid);
+        }
     }
 
     private void loginUser() {
@@ -84,9 +92,14 @@ public class LoginActivity extends Activity {
         String password = passwordInput.getText().toString();
 
         if (email.isEmpty() || password.isEmpty()) {
+
+            String message = "Please enter email and password";
+
             Toast.makeText(this,
-                    "Please enter email and password",
+                    message,
                     Toast.LENGTH_SHORT).show();
+
+            Speaker.say(message);
             return;
         }
 
@@ -96,9 +109,14 @@ public class LoginActivity extends Activity {
                     if (task.isSuccessful()) {
 
                         if (auth.getCurrentUser() == null) {
+
+                            String message = "Unable to get user account";
+
                             Toast.makeText(this,
-                                    "Unable to get user account",
+                                    message,
                                     Toast.LENGTH_LONG).show();
+
+                            Speaker.say(message);
                             return;
                         }
 
@@ -115,6 +133,8 @@ public class LoginActivity extends Activity {
                         Toast.makeText(this,
                                 error,
                                 Toast.LENGTH_LONG).show();
+
+                        Speaker.say(error);
                     }
                 });
     }
@@ -127,18 +147,28 @@ public class LoginActivity extends Activity {
                 .addOnSuccessListener(document -> {
 
                     if (!document.exists()) {
+
+                        String message = "User profile not found";
+
                         Toast.makeText(this,
-                                "User profile not found",
+                                message,
                                 Toast.LENGTH_LONG).show();
+
+                        Speaker.say(message);
                         return;
                     }
 
                     String role = document.getString("role");
 
-                    if (role == null) {
+                    if (role == null || role.trim().isEmpty()) {
+
+                        String message = "User role is missing";
+
                         Toast.makeText(this,
-                                "User role is missing",
+                                message,
                                 Toast.LENGTH_LONG).show();
+
+                        Speaker.say(message);
                         return;
                     }
 
@@ -162,20 +192,30 @@ public class LoginActivity extends Activity {
                                 "Welcome Caregiver",
                                 Toast.LENGTH_SHORT).show();
 
-                        // Caregiver screen will be added later.
+                        // CaregiverActivity will be connected
+                        // after the B2 screen is ready.
 
                     } else {
 
+                        String message = "Invalid user role";
+
                         Toast.makeText(this,
-                                "Invalid user role",
+                                message,
                                 Toast.LENGTH_LONG).show();
+
+                        Speaker.say(message);
                     }
                 })
                 .addOnFailureListener(e -> {
 
+                    String message = "Failed to load profile: "
+                            + e.getMessage();
+
                     Toast.makeText(this,
-                            "Failed to load profile: " + e.getMessage(),
+                            message,
                             Toast.LENGTH_LONG).show();
+
+                    Speaker.say(message);
                 });
     }
 }
