@@ -1,6 +1,7 @@
 package org.hms.prototype;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Patterns;
@@ -16,7 +17,7 @@ import android.widget.ArrayAdapter;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.DocumentReference;
-import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.WriteBatch;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -190,7 +191,7 @@ public class SignUpActivity extends Activity {
         DocumentReference userRef =
                 db.collection("users").document(uid);
 
-        // Caregiver accounts do not need a link code.
+        // Caregiver does not need a link code.
         if (role.equals("caregiver")) {
 
             userRef.set(userData)
@@ -199,6 +200,16 @@ public class SignUpActivity extends Activity {
                         Toast.makeText(this,
                                 "Caregiver account created successfully!",
                                 Toast.LENGTH_LONG).show();
+
+                        auth.signOut();
+
+                        Intent intent = new Intent(
+                                SignUpActivity.this,
+                                LoginActivity.class
+                        );
+
+                        startActivity(intent);
+                        finish();
                     })
                     .addOnFailureListener(e -> {
 
@@ -210,13 +221,12 @@ public class SignUpActivity extends Activity {
             return;
         }
 
-        // User accounts need a unique six-digit link code.
-        generateUniqueLinkCode(uid, name, userData, 10);
+        // User needs a unique six-digit code.
+        generateUniqueLinkCode(uid, userData, 10);
     }
 
     private void generateUniqueLinkCode(
             String uid,
-            String name,
             Map<String, Object> userData,
             int remainingAttempts) {
 
@@ -247,44 +257,41 @@ public class SignUpActivity extends Activity {
 
         finalUserData.put("linkCode", linkCode);
 
-        db.runTransaction(transaction -> {
+        // Save both documents atomically.
+        WriteBatch batch = db.batch();
 
-            DocumentSnapshot existingCode =
-                    transaction.get(codeRef);
+        batch.set(codeRef, codeData);
+        batch.set(userRef, finalUserData);
 
-            if (existingCode.exists()) {
-                return false;
-            }
+        batch.commit()
+                .addOnSuccessListener(unused -> {
 
-            transaction.set(codeRef, codeData);
-            transaction.set(userRef, finalUserData);
+                    Toast.makeText(this,
+                            "Account created! Link Code: " + linkCode,
+                            Toast.LENGTH_LONG).show();
 
-            return true;
+                    Intent intent = new Intent(
+                            SignUpActivity.this,
+                            HomeActivity.class
+                    );
 
-        }).addOnSuccessListener(reserved -> {
+                    startActivity(intent);
+                    finish();
+                })
+                .addOnFailureListener(e -> {
 
-            if (reserved) {
+                    // Retry with another random code.
+                    generateUniqueLinkCode(
+                            uid,
+                            userData,
+                            remainingAttempts - 1
+                    );
 
-                Toast.makeText(this,
-                        "Account created! Link Code: " + linkCode,
-                        Toast.LENGTH_LONG).show();
-
-            } else {
-
-                // The code already exists, so generate another one.
-                generateUniqueLinkCode(
-                        uid,
-                        name,
-                        userData,
-                        remainingAttempts - 1
-                );
-            }
-
-        }).addOnFailureListener(e -> {
-
-            Toast.makeText(this,
-                    "Failed to save user data: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show();
-        });
+                    if (remainingAttempts == 1) {
+                        Toast.makeText(this,
+                                "Failed to save profile. Check Firestore Rules and connection.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
     }
 }

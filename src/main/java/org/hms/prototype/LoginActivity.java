@@ -1,6 +1,7 @@
 package org.hms.prototype;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -55,14 +56,26 @@ public class LoginActivity extends Activity {
         Button loginButton = new Button(this);
         loginButton.setText("Login");
 
+        Button signUpButton = new Button(this);
+        signUpButton.setText("Create Account");
+
         layout.addView(title);
         layout.addView(emailInput);
         layout.addView(passwordInput);
         layout.addView(loginButton);
+        layout.addView(signUpButton);
 
         setContentView(layout);
 
         loginButton.setOnClickListener(v -> loginUser());
+
+        signUpButton.setOnClickListener(v -> {
+            Intent intent = new Intent(
+                    LoginActivity.this,
+                    SignUpActivity.class
+            );
+            startActivity(intent);
+        });
     }
 
     private void loginUser() {
@@ -129,21 +142,27 @@ public class LoginActivity extends Activity {
                         return;
                     }
 
-                    if (role.equals("user")) {
+                    if (role.equalsIgnoreCase("user")) {
 
                         Toast.makeText(this,
                                 "Welcome User",
                                 Toast.LENGTH_SHORT).show();
 
-                        // Main screen will be connected later.
+                        Intent intent = new Intent(
+                                LoginActivity.this,
+                                HomeActivity.class
+                        );
 
-                    } else if (role.equals("caregiver")) {
+                        startActivity(intent);
+                        finish();
+
+                    } else if (role.equalsIgnoreCase("caregiver")) {
 
                         Toast.makeText(this,
                                 "Welcome Caregiver",
                                 Toast.LENGTH_SHORT).show();
 
-                        // Caregiver screen will be connected later.
+                        // Caregiver screen will be added later.
 
                     } else {
 
