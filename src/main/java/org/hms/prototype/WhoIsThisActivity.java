@@ -1,6 +1,7 @@
 package org.hms.prototype;
 
-import android.app.Activity;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.util.TypedValue;
@@ -9,7 +10,19 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-public final class WhoIsThisActivity extends Activity {
+import androidx.activity.ComponentActivity;
+import androidx.camera.core.CameraSelector;
+import androidx.camera.view.LifecycleCameraController;
+import androidx.camera.view.PreviewView;
+import androidx.core.content.ContextCompat;
+
+public final class WhoIsThisActivity extends ComponentActivity {
+
+    private static final int CAMERA_PERMISSION_REQUEST = 100;
+
+    private PreviewView cameraPreview;
+    private TextView result;
+    private LifecycleCameraController cameraController;
 
     private int dp(float size) {
         return Math.round(
@@ -46,16 +59,9 @@ public final class WhoIsThisActivity extends Activity {
 
         layout.addView(description);
 
-        // Camera Preview Placeholder
-        TextView cameraPreview = new TextView(this);
-        cameraPreview.setText(
-                "Camera Preview\n\n" +
-                "Your camera view will appear here."
-        );
-        cameraPreview.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        cameraPreview.setTextColor(0xff666666);
-        cameraPreview.setGravity(Gravity.CENTER);
-        cameraPreview.setBackgroundColor(0xfff0f2f7);
+        // Camera Preview
+        cameraPreview = new PreviewView(this);
+        cameraPreview.setContentDescription("Camera preview");
 
         LinearLayout.LayoutParams previewParams =
                 new LinearLayout.LayoutParams(-1, dp(300));
@@ -80,7 +86,7 @@ public final class WhoIsThisActivity extends Activity {
         });
 
         // Result
-        TextView result = new TextView(this);
+        result = new TextView(this);
         result.setText("Recognition result will appear here.");
         result.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         result.setTextColor(0xff122044);
@@ -90,5 +96,44 @@ public final class WhoIsThisActivity extends Activity {
         layout.addView(result);
 
         setContentView(layout);
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            startCamera();
+        } else {
+            requestPermissions(
+                    new String[]{Manifest.permission.CAMERA},
+                    CAMERA_PERMISSION_REQUEST
+            );
+        }
+    }
+
+    private void startCamera() {
+        try {
+            cameraController = new LifecycleCameraController(this);
+            cameraController.setCameraSelector(CameraSelector.DEFAULT_BACK_CAMERA);
+            cameraPreview.setController(cameraController);
+            cameraController.bindToLifecycle(this);
+        } catch (RuntimeException exception) {
+            result.setText("Unable to start the camera preview.");
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode,
+            String[] permissions,
+            int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+
+        if (requestCode == CAMERA_PERMISSION_REQUEST) {
+            if (grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startCamera();
+            } else {
+                result.setText("Camera permission is needed to show the preview.");
+            }
+        }
     }
 }
