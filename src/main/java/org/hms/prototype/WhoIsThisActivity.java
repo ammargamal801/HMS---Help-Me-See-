@@ -42,6 +42,8 @@ public final class WhoIsThisActivity extends ComponentActivity {
     private TextToSpeech textToSpeech;
     private boolean isTtsReady = false;
     private boolean lastDetectionState = false;
+    private boolean hasDetectedInitialState = false;
+    private String pendingSpeech = null;
 
     private int dp(float size) {
         return Math.round(
@@ -183,13 +185,27 @@ private void initializeTextToSpeech() {
             isTtsReady =
                     languageResult != TextToSpeech.LANG_MISSING_DATA
                     && languageResult != TextToSpeech.LANG_NOT_SUPPORTED;
+
+                    // Check if there is a pending message
+            if (isTtsReady && pendingSpeech != null) {
+
+                String message = pendingSpeech;
+
+                pendingSpeech = null;
+
+                speak(message);
+            }
         }
     });
 }
 
 private void speak(String message) {
 
-    if (isTtsReady && textToSpeech != null) {
+    if (!isTtsReady || textToSpeech == null) {
+        pendingSpeech = message;
+
+        return;
+    }
 
         textToSpeech.speak(
                 message,
@@ -197,7 +213,6 @@ private void speak(String message) {
                 null,
                 "HMS_SPEECH"
         );
-    }
 }
 
     private void processImageProxy(ImageProxy imageProxy) {
@@ -219,16 +234,18 @@ private void speak(String message) {
                     .addOnSuccessListener(faces -> {
                         if (faces.isEmpty()) {
                             result.setText("No face detected");
-                        if (lastDetectionState) {
-                            speak("No person in front of you");
-                            lastDetectionState = false;
-                         }
+                        if (!hasDetectedInitialState || lastDetectionState) {
+            speak("No person in front of you");
+            lastDetectionState = false;
+            hasDetectedInitialState = true;
+        }
                 } else {
                     result.setText(faces.size() + " face(s) detected");
 
-                    if (!lastDetectionState) {
+                    if (!lastDetectionState || !lastDetectionState) {
             speak("There is a person in front of you");
             lastDetectionState = true;
+            hasDetectedInitialState = true;
         }
     }
 })
