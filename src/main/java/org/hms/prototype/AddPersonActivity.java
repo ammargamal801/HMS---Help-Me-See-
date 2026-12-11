@@ -3,8 +3,10 @@ package org.hms.prototype;
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -21,6 +23,7 @@ public final class AddPersonActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedState) {
         super.onCreate(savedState);
+        Speaker.init(this);
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -54,9 +57,15 @@ public final class AddPersonActivity extends Activity {
         layout.addView(nameLabel);
 
         EditText nameInput = new EditText(this);
+        nameInput.setId(View.generateViewId());
         nameInput.setHint("Enter person's name");
+        nameInput.setContentDescription("Person's name");
+        nameInput.setInputType(
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PERSON_NAME
+        );
         nameInput.setSingleLine(true);
         nameInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        nameLabel.setLabelFor(nameInput.getId());
 
         layout.addView(nameInput);
 
@@ -75,6 +84,7 @@ public final class AddPersonActivity extends Activity {
 
         Button captureButton = new Button(this);
         captureButton.setText("Start Capturing");
+        captureButton.setContentDescription("Start capturing 5 face photos to save this person");
         UiHelper.stylePrimaryButton(this, captureButton);
 
         LinearLayout.LayoutParams buttonParams =
@@ -89,6 +99,7 @@ public final class AddPersonActivity extends Activity {
             if (name.isEmpty()) {
                 nameInput.setError("Please enter a name");
                 nameInput.requestFocus();
+                Speaker.say("Please enter a name");
                 return;
             }
 

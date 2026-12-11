@@ -25,9 +25,6 @@ import com.google.mlkit.vision.face.FaceDetectorOptions;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import android.speech.tts.TextToSpeech;
-import java.util.Locale;
-
 public final class WhoIsThisActivity extends ComponentActivity {
 
     private static final int CAMERA_PERMISSION_REQUEST = 100;
@@ -39,11 +36,8 @@ public final class WhoIsThisActivity extends ComponentActivity {
     private FaceDetector faceDetector;
     private ExecutorService cameraExecutor;
 
-    private TextToSpeech textToSpeech;
-    private boolean isTtsReady = false;
     private boolean lastDetectionState = false;
     private boolean hasDetectedInitialState = false;
-    private String pendingSpeech = null;
 
     private int dp(float size) {
         return Math.round(
@@ -54,6 +48,7 @@ public final class WhoIsThisActivity extends ComponentActivity {
     @Override
     protected void onCreate(Bundle savedState) {
         super.onCreate(savedState);
+        Speaker.init(this);
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -97,6 +92,7 @@ public final class WhoIsThisActivity extends ComponentActivity {
 
         Button recognizeButton = new Button(this);
         recognizeButton.setText("Start Recognition");
+        recognizeButton.setContentDescription("Check who is in front of the camera");
 
         UiHelper.stylePrimaryButton(this, recognizeButton);
 
@@ -108,13 +104,13 @@ public final class WhoIsThisActivity extends ComponentActivity {
         layout.addView(recognizeButton, buttonParams);
 
         recognizeButton.setOnClickListener(view -> {
-            Speaker.say("Face detection is running");
+            hasDetectedInitialState = false;
+            Speaker.say("Checking for faces");
         });
 
         setContentView(layout);
 
         initializeFaceDetector();
-        initializeTextToSpeech();
 
         if (ContextCompat.checkSelfPermission(
                 this, Manifest.permission.CAMERA
@@ -173,48 +169,6 @@ public final class WhoIsThisActivity extends ComponentActivity {
         }
     }
 
-private void initializeTextToSpeech() {
-
-    textToSpeech = new TextToSpeech(this, status -> {
-
-        if (status == TextToSpeech.SUCCESS) {
-
-            int languageResult =
-                    textToSpeech.setLanguage(Locale.US);
-
-            isTtsReady =
-                    languageResult != TextToSpeech.LANG_MISSING_DATA
-                    && languageResult != TextToSpeech.LANG_NOT_SUPPORTED;
-
-                    // Check if there is a pending message
-            if (isTtsReady && pendingSpeech != null) {
-
-                String message = pendingSpeech;
-
-                pendingSpeech = null;
-
-                speak(message);
-            }
-        }
-    });
-}
-
-private void speak(String message) {
-
-    if (!isTtsReady || textToSpeech == null) {
-        pendingSpeech = message;
-
-        return;
-    }
-
-        textToSpeech.speak(
-                message,
-                TextToSpeech.QUEUE_FLUSH,
-                null,
-                "HMS_SPEECH"
-        );
-}
-
     private void processImageProxy(ImageProxy imageProxy) {
 
         if (imageProxy.getImage() == null) {
@@ -231,24 +185,30 @@ private void speak(String message) {
 
             faceDetector.process(inputImage)
 
-                    .addOnSuccessListener(faces -> {
-                        if (faces.isEmpty()) {
-                            result.setText("No face detected");
-                        if (!hasDetectedInitialState || lastDetectionState) {
-            speak("No person in front of you");
-            lastDetectionState = false;
-            hasDetectedInitialState = true;
-        }
-                } else {
-                    result.setText(faces.size() + " face(s) detected");
+                    .addOnSuccessListener(
+                            ContextCompat.getMainExecutor(this),
+                            faces -> {
+                                if (isFinishing() || isDestroyed()) {
+                                    return;
+                                }
 
-                    if (!lastDetectionState || !lastDetectionState) {
-            speak("There is a person in front of you");
-            lastDetectionState = true;
-            hasDetectedInitialState = true;
-        }
-    }
-})
+                                if (faces.isEmpty()) {
+                                    result.setText("No face detected");
+                                    if (!hasDetectedInitialState || lastDetectionState) {
+                                        Speaker.say("No face found");
+                                        lastDetectionState = false;
+                                        hasDetectedInitialState = true;
+                                    }
+                                } else {
+                                    result.setText(faces.size() + " face(s) detected");
+                                    if (!hasDetectedInitialState || !lastDetectionState) {
+                                        Speaker.say("There is a person in front of you");
+                                        lastDetectionState = true;
+                                        hasDetectedInitialState = true;
+                                    }
+                                }
+                            }
+                    )
 
                     .addOnFailureListener(
                             ContextCompat.getMainExecutor(this),
@@ -325,10 +285,7 @@ private void speak(String message) {
             faceDetector.close();
         }
 
-        if (textToSpeech != null) {
-            textToSpeech.stop();
-            textToSpeech.shutdown();
-        }
+        Speaker.stop();
 
         super.onDestroy();
     }

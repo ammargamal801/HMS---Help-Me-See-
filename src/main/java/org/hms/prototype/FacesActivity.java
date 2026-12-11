@@ -12,11 +12,10 @@ import android.widget.TextView;
 
 public final class FacesActivity extends Activity {
 
-//     private static final int BLUE = 0xff2045d4;
-
     @Override
     protected void onCreate(Bundle savedState) {
         super.onCreate(savedState);
+        Speaker.init(this);
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -30,29 +29,35 @@ public final class FacesActivity extends Activity {
 
         layout.addView(title);
 
-        addButton(layout, "Add Person", AddPersonActivity.class);
-        addButton(layout, "Who is this?", WhoIsThisActivity.class);
+        addButton(
+                layout,
+                "Add Person",
+                "Add person, register a new face",
+                AddPersonActivity.class
+        );
+        addButton(
+                layout,
+                "Who is this?",
+                "Who is this, identify a person in front of you",
+                WhoIsThisActivity.class
+        );
 
         setContentView(layout);
     }
 
-    private void addButton(LinearLayout layout, String label, Class<? extends Activity> screen) {
+    private void addButton(
+            LinearLayout layout,
+            String label,
+            String contentDescription,
+            Class<? extends Activity> screen
+    ) {
 
         Button button = new Button(this);
         button.setText(label);
+        button.setContentDescription(contentDescription);
         UiHelper.stylePrimaryButton(this, button);
-      //   button.setAllCaps(false);
-      //   button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-      //   button.setTextColor(Color.WHITE);
-      //   button.setMinHeight(dp(72));
 
-      //   GradientDrawable shape = new GradientDrawable();
-      //   shape.setColor(BLUE);
-      //   shape.setCornerRadius(dp(14));
-
-      //   button.setBackground(shape);
-
-      button.setOnClickListener(view -> {
+        button.setOnClickListener(view -> {
             Intent intent = new Intent(this, screen);
             startActivity(intent);
         });
