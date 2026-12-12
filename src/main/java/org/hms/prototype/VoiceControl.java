@@ -43,6 +43,11 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     private long helpAskedAt;
     private boolean speaking;
     private final Runnable refresh = () -> { if (on && model != null) startListening(false); };
+    private static final long IDLE_OFF_MS = 5 * 60_000L;
+    private boolean loading;
+    private final Runnable idleOff = () -> {
+        if (on) turnOff("Voice control off after 5 minutes without commands");
+    };
 
     private VoiceControl(Application app) {
         this.app = app;
@@ -51,8 +56,30 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
 
     /** Call once in HomeActivity.onCreate, so we always know which screen is in front. */
     static void install(Activity home) {
-        if (instance == null) instance = new VoiceControl(home.getApplication());
+        if (instance == null) {
+            instance = new VoiceControl(home.getApplication());
+            instance.loadModel();
+        }
         instance.current = home;
+    }
+
+    /** Loads the model in the background as soon as Home opens, so the first tap is fast. */
+    private void loadModel() {
+        if (model != null || loading) return;
+        loading = true;
+        long t0 = android.os.SystemClock.elapsedRealtime();
+        StorageService.unpack(app, "model-en-us", "model",
+                m -> {
+                    loading = false;
+                    model = m;
+                    Log.i(TAG, "model ready in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
+                    if (on) startListening(true);
+                },
+                e -> {
+                    loading = false;
+                    Log.e(TAG, "model unpack failed", e);
+                    if (on) { on = false; Speaker.say("Voice control is not available"); }
+                });
     }
 
     /** Home button: turns listening on, or off if it is already on. */
@@ -86,9 +113,19 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         on = true;
         if (model != null) { startListening(true); return; }
         Speaker.say("Preparing voice control");
-        StorageService.unpack(app, "model-en-us", "model",
-                m -> { model = m; if (on) startListening(true); },
-                e -> { Log.e(TAG, "model unpack failed", e); on = false; Speaker.say("Voice control is not available"); });
+        loadModel();   // starts listening by itself when the model is ready
+    }
+
+    private void keepAwake(boolean awake) {
+        Activity a = current;
+        if (a == null) return;
+        if (awake) a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void restartIdleTimer() {
+        main.removeCallbacks(idleOff);
+        main.postDelayed(idleOff, IDLE_OFF_MS);
     }
 
     private void startListening(boolean announce) {
@@ -98,6 +135,8 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
             service.startListening(this);
             if (speaking) service.setPause(true);
             if (announce) Speaker.say("Voice control on. Say a command");
+            keepAwake(true);
+            restartIdleTimer();
         } catch (IOException e) {
             Log.e(TAG, "microphone start failed", e);
             on = false;
@@ -107,6 +146,8 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
 
     private void turnOff(String message) {
         on = false;
+        keepAwake(false);
+        main.removeCallbacks(idleOff);
         if (service != null) { service.stop(); service.shutdown(); service = null; }
         if (message != null) Speaker.say(message);
     }
@@ -118,6 +159,7 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         text = text.replace("[unk]", "").trim();
         if (text.isEmpty()) return;   // noise or unknown words: stay quiet
         Log.i(TAG, "heard: " + text);
+        restartIdleTimer();
         run(text);
     }
 
@@ -215,7 +257,9 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     @Override public void onFinalResult(String hypothesis) {}
     @Override public void onTimeout() {}
     @Override public void onActivityCreated(Activity a, Bundle b) {}
-    @Override public void onActivityPaused(Activity a) {}
+    @Override public void onActivityPaused(Activity a) {
+        a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
     @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
     @Override public void onActivityDestroyed(Activity a) { if (current == a) current = null; }
 }
