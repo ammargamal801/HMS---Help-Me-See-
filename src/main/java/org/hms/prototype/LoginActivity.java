@@ -199,8 +199,8 @@ public class LoginActivity extends Activity {
                                 "Welcome Caregiver",
                                 Toast.LENGTH_SHORT).show();
 
-                        // CaregiverActivity will be connected
-                        // after the B2 screen is ready.
+                        startActivity(new Intent(LoginActivity.this, CaregiverActivity.class));
+                        finish();
 
                     } else {
 

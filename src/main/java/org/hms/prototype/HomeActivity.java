@@ -20,6 +20,7 @@ public final class HomeActivity extends Activity {
     protected void onCreate(Bundle savedState) {
         super.onCreate(savedState);
         Speaker.init(this);
+        UserLocationSharer.install(this); // B2: share the user's location while the app is open
 
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -38,7 +39,8 @@ public final class HomeActivity extends Activity {
         addButton(list, "Money", BLUE, null);
         addButton(list, "Faces", BLUE, null);
         addButton(list, "Settings", BLUE, null);
-        addButton(list, "SOS", RED, null);
+        addButton(list, "Caregivers", BLUE, UserCaregiversActivity.class);
+        addActionButton(list, "SOS", RED, () -> SosManager.sendSos(this, null));
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
@@ -46,6 +48,14 @@ public final class HomeActivity extends Activity {
     }
 
     private void addButton(LinearLayout list, String label, int color, Class<? extends Activity> screen) {
+        addActionButton(list, label, color, () -> {
+            if (screen != null) startActivity(new Intent(this, screen));
+            else Speaker.say(label + " is coming soon");
+        });
+    }
+
+    /** Same look as addButton, but runs the given action when pressed (used by SOS). */
+    private void addActionButton(LinearLayout list, String label, int color, Runnable onClick) {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
@@ -56,10 +66,7 @@ public final class HomeActivity extends Activity {
         shape.setColor(color);
         shape.setCornerRadius(dp(14));
         button.setBackground(shape);
-        button.setOnClickListener(view -> {
-            if (screen != null) startActivity(new Intent(this, screen));
-            else Speaker.say(label + " is coming soon");
-        });
+        button.setOnClickListener(view -> onClick.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(color == RED ? 28 : 12);
         list.addView(button, params);
