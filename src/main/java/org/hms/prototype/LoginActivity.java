@@ -12,7 +12,9 @@ import android.widget.Button;
 import android.widget.Toast;
 
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.Source;
 
 public class LoginActivity extends Activity {
 
@@ -140,11 +142,16 @@ public class LoginActivity extends Activity {
     }
 
     private void getUserRole(String uid) {
+        // The role never changes, so read the copy saved on the phone first (no network).
+        // Only if it is not there (first login on this phone) ask the server.
+        db.collection("users").document(uid).get(Source.CACHE)
+                .addOnSuccessListener(this::openScreenForRole)
+                .addOnFailureListener(cacheMiss -> db.collection("users").document(uid).get()
+                        .addOnSuccessListener(this::openScreenForRole)
+                        .addOnFailureListener(this::showProfileError));
+    }
 
-        db.collection("users")
-                .document(uid)
-                .get()
-                .addOnSuccessListener(document -> {
+    private void openScreenForRole(DocumentSnapshot document) {
 
                     if (!document.exists()) {
 
@@ -205,8 +212,9 @@ public class LoginActivity extends Activity {
 
                         Speaker.say(message);
                     }
-                })
-                .addOnFailureListener(e -> {
+    }
+
+    private void showProfileError(Exception e) {
 
                     String message = "Failed to load profile: "
                             + e.getMessage();
@@ -216,6 +224,5 @@ public class LoginActivity extends Activity {
                             Toast.LENGTH_LONG).show();
 
                     Speaker.say(message);
-                });
     }
 }
