@@ -48,4 +48,5 @@ dependencies {
 
     // CameraX 1.5 needs this at compile time (ListenableFuture / CallbackToFutureAdapter)
     implementation 'androidx.concurrent:concurrent-futures:1.2.0'
+    implementation 'com.google.guava:listenablefuture:1.0'
 }
