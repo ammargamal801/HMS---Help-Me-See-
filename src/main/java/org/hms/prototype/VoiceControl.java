@@ -37,7 +37,7 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable resume = () -> pause(false);
     private Activity current;
-    private int startedScreens;
+    private final java.util.Set<Activity> started = new java.util.HashSet<>();
     private Model model;
     private SpeechService service;
     private boolean on;
@@ -150,9 +150,10 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     }
 
     @Override public void onActivityResumed(Activity a) { current = a; }
-    @Override public void onActivityStarted(Activity a) { startedScreens++; }
+    @Override public void onActivityStarted(Activity a) { started.add(a); }
     @Override public void onActivityStopped(Activity a) {
-        if (--startedScreens == 0 && on) turnOff(null);   // power button or left the app: mic off
+        started.remove(a);   // Login was never added, so it cannot empty the set
+        if (started.isEmpty() && on) turnOff(null);   // power button or left the app: mic off
     }
 
     @Override public void onPartialResult(String hypothesis) {}
