@@ -36,7 +36,7 @@ public final class HomeActivity extends Activity {
         addButton(list, "Around me", BLUE, MainActivity.class);
         addButton(list, "Find my item", BLUE, null);
         addButton(list, "Read text", BLUE, null);
-        addButton(list, "Money", BLUE, null);
+        addButton(list, "Money", BLUE, MoneyActivity.class);
         addButton(list, "Faces", BLUE, FacesActivity.class);
         addButton(list, "Settings", BLUE, SettingsActivity.class);
         addButton(list, "Caregivers", BLUE, UserCaregiversActivity.class);
