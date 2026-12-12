@@ -35,6 +35,12 @@ public final class Speaker {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build());
             tts.setSpeechRate(rate);
+            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                @Override public void onStart(String id) { VoiceControl.setSpeaking(true); }
+                @Override public void onDone(String id) { VoiceControl.setSpeaking(false); }
+                @Override public void onStop(String id, boolean interrupted) { VoiceControl.setSpeaking(false); }
+                @Override public void onError(String id) { VoiceControl.setSpeaking(false); }
+            });
             if (pending != null) {
                 say(pending);
                 pending = null;

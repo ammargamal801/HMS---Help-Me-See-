@@ -49,4 +49,8 @@ dependencies {
     // CameraX 1.5 needs this at compile time (ListenableFuture / CallbackToFutureAdapter)
     implementation 'androidx.concurrent:concurrent-futures:1.2.0'
     implementation 'com.google.guava:guava:32.1.3-android'
+
+    // M2: always-on offline voice control (Vosk, Apache 2.0); model in assets/model-en-us
+    implementation 'net.java.dev.jna:jna:5.18.1@aar'
+    implementation 'com.alphacephei:vosk-android:0.3.75@aar'
 }
