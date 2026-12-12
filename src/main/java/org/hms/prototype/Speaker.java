@@ -9,9 +9,6 @@ import java.util.Locale;
 
 /** One shared English voice. Call Speaker.init(context) once, then Speaker.say("...") from any screen. */
 public final class Speaker {
-    public static final String PREFS = "hms_settings";
-    public static final String KEY_RATE = "speech_rate";
-
     private static TextToSpeech tts;
     private static boolean ready;
     private static String pending;
@@ -21,8 +18,6 @@ public final class Speaker {
 
     public static void init(Context context) {
         if (tts != null) return;
-        rate = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getFloat(KEY_RATE, 1.0f);
         tts = new TextToSpeech(context.getApplicationContext(), status -> {
             ready = status == TextToSpeech.SUCCESS
                     && tts.setLanguage(Locale.US) >= TextToSpeech.LANG_AVAILABLE;

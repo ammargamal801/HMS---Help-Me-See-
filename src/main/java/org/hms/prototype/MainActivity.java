@@ -1,21 +1,8 @@
 package org.hms.prototype;
 
-import android.app.Activity;
 import android.Manifest;
+import android.app.Activity;
 import android.content.pm.PackageManager;
-import android.os.SystemClock;
-import android.view.Surface;
-
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -27,25 +14,34 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.media.AudioAttributes;
-import android.media.MediaPlayer;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.LocaleSpan;
-import android.util.TypedValue;
 import android.util.Size;
+import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public final class MainActivity extends Activity {
     private static final int PAPER = 0xfff6f7f2;
@@ -54,6 +50,7 @@ public final class MainActivity extends Activity {
     private static final int PANEL = 0xffe9eefb;
     private static final int MUTED = 0xff334463;
     private static final Locale ENGLISH = Locale.US;
+    private static final int CAMERA_PERMISSION = 71;
 
     private TextView status;
     private TextView heading;
@@ -68,16 +65,17 @@ public final class MainActivity extends Activity {
     private int previewRotation;
     private boolean previewAttached;
     private Typeface font;
-    private MediaPlayer player;
     private Runnable pendingSpeech;
     private boolean describing;
     private CameraFeed.Listener listener;
-    private static final int CAMERA_PERMISSION = 71;
     private CameraFeed cameraFeed;
     private final ExecutorService modelWorker = Executors.newSingleThreadExecutor();
     private Future<YoloDetector> model;
     private List<String> categories;
+    private YoloDetector.Detection currentDetection;
     private int lastResult = -1;
+    private String lastPosition = "ahead";
+    private long lastMs = 0;
     private int candidate = -1;
     private int consecutive;
     private int emptyFrames;
@@ -85,10 +83,10 @@ public final class MainActivity extends Activity {
     private long nextAutomaticSpeech;
     private String cameraMessage;
 
-
     @Override
     public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
+        Speaker.init(this);
         categories = loadCategories();
         model = modelWorker.submit(() -> new YoloDetector(getApplicationContext().getAssets()));
         font = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL);
@@ -200,7 +198,7 @@ public final class MainActivity extends Activity {
     private void toggleDescription() {
         if (describing) {
             stopDescription();
-            scheduleSpeech(R.raw.stopped, 350);
+            scheduleSpeech("Description stopped", 350);
         } else if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
         } else {
@@ -217,7 +215,7 @@ public final class MainActivity extends Activity {
         } else {
             cameraMessage = "Allow camera access to start describing.";
             renderState();
-            scheduleSpeech(R.raw.camera_permission, 350);
+            scheduleSpeech("Allow camera access to start describing.", 350);
         }
     }
 
@@ -225,15 +223,17 @@ public final class MainActivity extends Activity {
         if (describing) return;
         describing = true;
         cameraMessage = null;
+        currentDetection = null;
         lastResult = -1;
+        lastPosition = "ahead";
+        lastMs = 0;
         candidate = -1;
         consecutive = 0;
         emptyFrames = 0;
         repeatAfterAbsence = false;
         nextAutomaticSpeech = 0;
         renderState();
-        // Play searching only if a result has not arrived promptly.
-        scheduleSpeech(R.raw.searching, 900);
+        scheduleSpeech("Searching", 900);
 
         int display = getWindowManager().getDefaultDisplay().getRotation();
         int degrees = display == Surface.ROTATION_90 ? 90
@@ -264,7 +264,7 @@ public final class MainActivity extends Activity {
                     if (listener != this) return;
                     cameraMessage = "The camera or object detection is unavailable.";
                     stopDescription();
-                    scheduleSpeech(R.raw.camera_error, 350);
+                    scheduleSpeech("Camera unavailable", 350);
                 });
             }
         };
@@ -274,19 +274,25 @@ public final class MainActivity extends Activity {
     }
 
     private void attachPreviewWhenReady() {
-        if (!describing || cameraFeed == null || previewSize == null || previewAttached) return;
+        if (!describing) return;
+        if (cameraFeed == null) return;
+        if (previewSize == null) return;
+        if (previewAttached) return;
         SurfaceHolder holder = livePreview.getHolder();
         Rect buffer = holder.getSurfaceFrame();
-        if (!holder.getSurface().isValid() || buffer.width() != previewSize.getWidth()
-                || buffer.height() != previewSize.getHeight()) return;
+        if (!holder.getSurface().isValid()) return;
+        if (buffer.width() != previewSize.getWidth()) return;
+        if (buffer.height() != previewSize.getHeight()) return;
 
         previewAttached = true;
         cameraFeed.attachPreview(holder.getSurface());
     }
 
     private void fitPreview() {
-        if (previewSize == null || cameraFrame.getWidth() == 0 || cameraFrame.getHeight() == 0) return;
-        boolean swap = previewRotation == 90 || previewRotation == 270;
+        if (previewSize == null) return;
+        if (cameraFrame.getWidth() == 0) return;
+        if (cameraFrame.getHeight() == 0) return;
+        boolean swap = (previewRotation == 90) || (previewRotation == 270);
         int width = swap ? previewSize.getHeight() : previewSize.getWidth();
         int height = swap ? previewSize.getWidth() : previewSize.getHeight();
         float ratio = Math.min((float) cameraFrame.getWidth() / width,
@@ -295,7 +301,7 @@ public final class MainActivity extends Activity {
         int fittedHeight = Math.max(1, Math.round(height * ratio));
 
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) livePreview.getLayoutParams();
-        if (params.width != fittedWidth || params.height != fittedHeight) {
+        if ((params.width != fittedWidth) || (params.height != fittedHeight)) {
             params.width = fittedWidth;
             params.height = fittedHeight;
             livePreview.setLayoutParams(params);
@@ -305,6 +311,7 @@ public final class MainActivity extends Activity {
     private void stopDescription() {
         describing = false;
         listener = null;
+        currentDetection = null;
         if (cameraFeed != null) {
             cameraFeed.close();
             cameraFeed = null;
@@ -316,15 +323,27 @@ public final class MainActivity extends Activity {
     }
 
     private void updateDetection(YoloDetector.Detection detection) {
+        lastMs = detection.inferenceMs;
+        if (lastResult >= 0) {
+            lastLabel.setText(english("Last result (" + lastMs + " ms)"));
+        }
         int category = detection.category;
 
         if (category < 0) {
             candidate = -1;
             consecutive = 0;
-            if (++emptyFrames >= 5) repeatAfterAbsence = true;
+            emptyFrames++;
+            if (emptyFrames >= 2) {
+                currentDetection = null;
+                preview.invalidate();
+            }
+            if (emptyFrames >= 5) repeatAfterAbsence = true;
             return;
         }
         emptyFrames = 0;
+        currentDetection = detection;
+        preview.invalidate();
+
         if (category == candidate) {
             consecutive++;
         } else {
@@ -332,10 +351,15 @@ public final class MainActivity extends Activity {
             consecutive = 1;
         }
 
+        String pos = detection.position();
         boolean quickFirstResult = lastResult < 0 && detection.confidence >= 0.72f;
-        if ((!quickFirstResult && consecutive < 2) || (category == lastResult && !repeatAfterAbsence)
-                || SystemClock.elapsedRealtime() < nextAutomaticSpeech) return;
+        boolean sameAsLast = category == lastResult && pos.equals(lastPosition);
+        if (!quickFirstResult && consecutive < 2) return;
+        if (sameAsLast && !repeatAfterAbsence) return;
+        if (SystemClock.elapsedRealtime() < nextAutomaticSpeech) return;
+
         lastResult = category;
+        lastPosition = pos;
         repeatAfterAbsence = false;
         renderResult();
         speakResult(0);
@@ -347,7 +371,6 @@ public final class MainActivity extends Activity {
                 8, 8, describing ? 0xffabbffa : 0xffb7c5dd));
         addIcon(status, describing ? "wave" : "stop", INK, 18);
 
-        // The active label changes on the same native Button, never on a replacement view.
         toggle.setText(english(describing ? "Stop describing" : "Start describing"));
         addIcon(toggle, describing ? "stop" : "camera", Color.WHITE, 24);
         renderResult();
@@ -359,11 +382,11 @@ public final class MainActivity extends Activity {
     private void renderResult() {
         boolean hasResult = describing && lastResult >= 0;
         lastLabel.setVisibility(hasResult ? View.VISIBLE : View.GONE);
-        heading.setText(english(hasResult ? categories.get(lastResult) + " ahead" : "What's ahead?"));
-        instruction.setText(english(describing ? "Looking for objects…"
+        lastLabel.setText(english(lastMs > 0 ? "Last result (" + lastMs + " ms)" : "Last result"));
+        heading.setText(english(hasResult ? categories.get(lastResult) + " " + lastPosition : "What's ahead?"));
+        instruction.setText(english(describing ? "Looking for objects..."
                 : cameraMessage != null ? cameraMessage : "Aim the camera at an object to hear what it is."));
         instruction.setVisibility(hasResult ? View.GONE : View.VISIBLE);
-        // Invisible keeps the dock height and toggle position unchanged.
         replay.setVisibility(hasResult ? View.VISIBLE : View.INVISIBLE);
     }
 
@@ -383,30 +406,16 @@ public final class MainActivity extends Activity {
     private void speakResult(long delayMs) {
         if (describing && lastResult >= 0) {
             nextAutomaticSpeech = SystemClock.elapsedRealtime() + 2800;
-            String clip = String.format(Locale.ROOT, "obj_%02d", lastResult);
-            int clipId = getResources().getIdentifier(clip, "raw", getPackageName());
-            if (clipId != 0) scheduleSpeech(clipId, delayMs);
+            String sentence = categories.get(lastResult) + " " + lastPosition;
+            scheduleSpeech(sentence, delayMs);
         }
     }
 
-    private void scheduleSpeech(int clip, long delayMs) {
+    private void scheduleSpeech(String text, long delayMs) {
         cancelSpeech();
         pendingSpeech = () -> {
             pendingSpeech = null;
-            AudioAttributes audio = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build();
-            player = MediaPlayer.create(this, clip, audio, 0);
-            if (player != null) {
-                player.setOnCompletionListener(completed -> {
-                    if (player == completed) {
-                        player = null;
-                        completed.release();
-                    }
-                });
-                player.start();
-            }
+            Speaker.say(text);
         };
         toggle.postDelayed(pendingSpeech, delayMs);
     }
@@ -416,10 +425,7 @@ public final class MainActivity extends Activity {
             toggle.removeCallbacks(pendingSpeech);
             pendingSpeech = null;
         }
-        if (player != null) {
-            player.release();
-            player = null;
-        }
+        Speaker.stop();
     }
 
     @Override
@@ -514,16 +520,30 @@ public final class MainActivity extends Activity {
 
     private final class Preview extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint boxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint tagBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint tagTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         Preview() {
             super(MainActivity.this);
+            boxPaint.setStyle(Paint.Style.STROKE);
+            boxPaint.setColor(0xff00e676);
+            boxPaint.setStrokeWidth(dp(3));
+
+            tagBgPaint.setStyle(Paint.Style.FILL);
+            tagBgPaint.setColor(0xcc122044);
+
+            tagTextPaint.setColor(Color.WHITE);
+            tagTextPaint.setTextSize(dp(13));
+            tagTextPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             float w = getWidth();
             float h = getHeight();
-            if (w == 0 || h == 0) return;
+            if (w == 0) return;
+            if (h == 0) return;
             float r = dp(24);
             float b = dp(6);
             Path outline = new Path();
@@ -531,7 +551,6 @@ public final class MainActivity extends Activity {
                     new float[]{r, r, r, r, r, r, b, b}, Path.Direction.CW);
             paint.setStyle(Paint.Style.FILL);
             if (describing) {
-                // Cover the corners of the independent SurfaceView without copying its pixels.
                 Path corners = new Path();
                 corners.setFillType(Path.FillType.EVEN_ODD);
                 corners.addRect(0, 0, w, h, Path.Direction.CW);
@@ -541,7 +560,11 @@ public final class MainActivity extends Activity {
             }
             canvas.save();
             canvas.clipPath(outline);
-            if (!describing) drawRestingFrame(canvas, w, h);
+            if (!describing) {
+                drawRestingFrame(canvas, w, h);
+            } else if (currentDetection != null && currentDetection.category >= 0) {
+                drawDetectionBox(canvas, currentDetection);
+            }
             paint.setColor(Color.WHITE);
             paint.setStrokeWidth(dp(2));
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -550,6 +573,34 @@ public final class MainActivity extends Activity {
             float arm = dp(20);
             drawCorners(canvas, paint, x, y, w - x, h - y, arm);
             canvas.restore();
+        }
+
+        private void drawDetectionBox(Canvas canvas, YoloDetector.Detection det) {
+            float previewLeft = livePreview.getLeft();
+            float previewTop = livePreview.getTop();
+            float previewW = livePreview.getWidth();
+            float previewH = livePreview.getHeight();
+            if (previewW <= 0) return;
+            if (previewH <= 0) return;
+
+            float left = previewLeft + det.normLeft * previewW;
+            float top = previewTop + det.normTop * previewH;
+            float right = previewLeft + det.normRight * previewW;
+            float bottom = previewTop + det.normBottom * previewH;
+
+            RectF rect = new RectF(left, top, right, bottom);
+            canvas.drawRoundRect(rect, dp(8), dp(8), boxPaint);
+
+            String tag = categories.get(det.category) + " - " + det.position();
+            float textWidth = tagTextPaint.measureText(tag);
+            float padX = dp(8);
+            float tagW = textWidth + padX * 2;
+            float tagHeight = dp(24);
+            float tagLeft = Math.min(left, Math.max(dp(4), getWidth() - tagW - dp(4)));
+            float tagTop = Math.max(dp(4), top - tagHeight - dp(4));
+            RectF tagRect = new RectF(tagLeft, tagTop, tagLeft + tagW, tagTop + tagHeight);
+            canvas.drawRoundRect(tagRect, dp(6), dp(6), tagBgPaint);
+            canvas.drawText(tag, tagLeft + padX, tagTop + dp(17), tagTextPaint);
         }
 
         private void drawRestingFrame(Canvas canvas, float w, float h) {
