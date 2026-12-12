@@ -26,9 +26,8 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     static final int MIC_REQUEST = 301;
     private static final String TAG = "HMS Voice";
     private static final float RATE = 16000f;
-    private static final String GRAMMAR = "[\"help\", \"around\", \"around me\", \"money\", \"who\", "
-            + "\"who is this\", \"face\", \"find\", \"read\", \"home\", \"back\", \"go back\", "
-            + "\"stop\", \"close\", \"[unk]\"]";
+    private static final String[] FIXED = {"help", "around", "around me", "money", "who", "who is this",
+            "face", "faces", "settings", "caregivers", "find", "read", "home", "back", "go back", "stop", "close"};
     private static final long HELP_CONFIRM_MS = 5000;
 
     private static VoiceControl instance;
@@ -42,6 +41,8 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     private SpeechService service;
     private boolean on;
     private long helpAskedAt;
+    private boolean speaking;
+    private final Runnable refresh = () -> { if (on && model != null) startListening(false); };
 
     private VoiceControl(Application app) {
         this.app = app;
@@ -66,6 +67,7 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         VoiceControl v = instance;
         if (v == null) return;
         v.main.post(() -> {
+            v.speaking = speaking;
             v.main.removeCallbacks(v.resume);
             if (speaking) v.pause(true);
             else v.main.postDelayed(v.resume, 400);
@@ -82,18 +84,20 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
             return;
         }
         on = true;
-        if (model != null) { startListening(); return; }
+        if (model != null) { startListening(true); return; }
         Speaker.say("Preparing voice control");
         StorageService.unpack(app, "model-en-us", "model",
-                m -> { model = m; if (on) startListening(); },
+                m -> { model = m; if (on) startListening(true); },
                 e -> { Log.e(TAG, "model unpack failed", e); on = false; Speaker.say("Voice control is not available"); });
     }
 
-    private void startListening() {
+    private void startListening(boolean announce) {
         try {
-            service = new SpeechService(new Recognizer(model, RATE, GRAMMAR), RATE);
+            if (service != null) { service.stop(); service.shutdown(); service = null; }
+            service = new SpeechService(new Recognizer(model, RATE, grammarFor(current)), RATE);
             service.startListening(this);
-            Speaker.say("Voice control on. Say a command");
+            if (speaking) service.setPause(true);
+            if (announce) Speaker.say("Voice control on. Say a command");
         } catch (IOException e) {
             Log.e(TAG, "microphone start failed", e);
             on = false;
@@ -124,7 +128,9 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
             long now = System.currentTimeMillis();
             if (now - helpAskedAt < HELP_CONFIRM_MS) { helpAskedAt = 0; SosManager.sendSos(a, null); }
             else { helpAskedAt = now; Speaker.say("Say help again to send S O S"); }
-        } else if (text.contains("stop") || text.contains("close")) {
+        } else if (clickButton(a, text)) {
+            // pressed a button on this screen
+        } else if (text.equals("stop") || text.equals("close")) {
             turnOff("Voice control off");
         } else if (text.contains("home")) {
             a.startActivity(new Intent(a, HomeActivity.class)
@@ -134,9 +140,54 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
             else a.finish();
         } else if (text.contains("around")) open(a, MainActivity.class);
         else if (text.contains("money")) open(a, MoneyActivity.class);
+        else if (text.contains("settings")) open(a, SettingsActivity.class);
+        else if (text.contains("caregivers")) open(a, UserCaregiversActivity.class);
+        else if (text.contains("faces")) open(a, FacesActivity.class);   // before "face"
         else if (text.contains("who") || text.contains("face")) open(a, WhoIsThisActivity.class);
         else if (text.contains("find")) Speaker.say("Find my item is coming soon");
         else if (text.contains("read")) Speaker.say("Read text is coming soon");
+    }
+
+    private static boolean clickButton(Activity a, String text) {
+        for (android.view.View b : buttons(a)) {
+            if (label(b).equals(text)) { b.performClick(); return true; }
+        }
+        return false;
+    }
+
+    /** Every visible, enabled, clickable view with a name on this screen. New buttons are picked up automatically. */
+    private static java.util.List<android.view.View> buttons(Activity a) {
+        java.util.List<android.view.View> out = new java.util.ArrayList<>();
+        if (a != null) collect(a.getWindow().getDecorView(), out);
+        return out;
+    }
+
+    private static void collect(android.view.View v, java.util.List<android.view.View> out) {
+        if (!v.isShown()) return;
+        String name = label(v);
+        if (v.isClickable() && v.isEnabled() && !name.isEmpty() && !name.equals("sos")) out.add(v);
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collect(g.getChildAt(i), out);
+        }
+    }
+
+    /** Visible text first (what the user sees), else the TalkBack description. Lowercase letters only. */
+    private static String label(android.view.View v) {
+        CharSequence s = v instanceof android.widget.TextView ? ((android.widget.TextView) v).getText() : null;
+        if (s == null || s.length() == 0) s = v.getContentDescription();
+        if (s == null) return "";
+        return s.toString().toLowerCase(java.util.Locale.US)
+                .replaceAll("[^a-z ]", " ").replaceAll(" +", " ").trim();
+    }
+
+    private static String grammarFor(Activity a) {
+        java.util.Set<String> phrases = new java.util.LinkedHashSet<>(java.util.Arrays.asList(FIXED));
+        for (android.view.View b : buttons(a)) phrases.add(label(b));
+        org.json.JSONArray g = new org.json.JSONArray();
+        for (String p : phrases) g.put(p);
+        g.put("[unk]");
+        return g.toString();
     }
 
     private static void open(Activity from, Class<? extends Activity> screen) {
@@ -149,7 +200,11 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         turnOff("Voice control stopped");
     }
 
-    @Override public void onActivityResumed(Activity a) { current = a; }
+    @Override public void onActivityResumed(Activity a) {
+        current = a;
+        main.removeCallbacks(refresh);
+        main.postDelayed(refresh, 300);   // rebuild the word list once this screen's buttons are laid out
+    }
     @Override public void onActivityStarted(Activity a) { started.add(a); }
     @Override public void onActivityStopped(Activity a) {
         started.remove(a);   // Login was never added, so it cannot empty the set
