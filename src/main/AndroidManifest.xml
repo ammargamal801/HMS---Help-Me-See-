@@ -20,5 +20,6 @@
         <activity android:name=".FacesActivity" android:exported="false"/>
         <activity android:name=".AddPersonActivity" android:exported="false"/>
         <activity android:name=".WhoIsThisActivity" android:exported="false"/>
+        <activity android:name=".SettingsActivity" android:exported="false"/>
     </application>
 </manifest>
