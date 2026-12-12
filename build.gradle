@@ -45,4 +45,7 @@ dependencies {
 
     // ML Kit Face Detection (Bundled Model)
     implementation 'com.google.mlkit:face-detection:16.1.7'
+
+    // CameraX 1.5 needs this at compile time (ListenableFuture / CallbackToFutureAdapter)
+    implementation 'androidx.concurrent:concurrent-futures:1.2.0'
 }
