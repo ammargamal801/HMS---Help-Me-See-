@@ -15,6 +15,7 @@ import android.widget.TextView;
 public final class HomeActivity extends Activity {
     private static final int BLUE = 0xff2045d4;
     private static final int RED = 0xffc62828;
+    private final VoiceCommands voice = new VoiceCommands(this);
 
     @Override
     protected void onCreate(Bundle savedState) {
@@ -33,6 +34,7 @@ public final class HomeActivity extends Activity {
         title.setAccessibilityHeading(true);
         list.addView(title);
 
+        addActionButton(list, "Voice command", BLUE, voice::listen);
         addButton(list, "Around me", BLUE, MainActivity.class);
         addButton(list, "Find my item", BLUE, null);
         addButton(list, "Read text", BLUE, null);
@@ -70,6 +72,21 @@ public final class HomeActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(color == RED ? 28 : 12);
         list.addView(button, params);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == VoiceCommands.MIC_REQUEST) {
+            if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) voice.listen();
+            else Speaker.say("Microphone permission is needed for voice commands");
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        voice.destroy();
+        super.onDestroy();
     }
 
     private int dp(float size) {
