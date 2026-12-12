@@ -17,5 +17,8 @@
         <activity android:name=".MainActivity" android:exported="false"/>
         <activity android:name=".CaregiverActivity" android:exported="false"/>
         <activity android:name=".UserCaregiversActivity" android:exported="false"/>
+        <activity android:name=".FacesActivity" android:exported="false"/>
+        <activity android:name=".AddPersonActivity" android:exported="false"/>
+        <activity android:name=".WhoIsThisActivity" android:exported="false"/>
     </application>
 </manifest>
