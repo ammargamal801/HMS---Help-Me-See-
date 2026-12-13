@@ -227,7 +227,7 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         return false;
     }
 
-    /** Every visible, enabled, clickable view with a name on this screen. New buttons are picked up automatically. */
+    /** Every visible, enabled button with a name on this screen. New buttons are picked up automatically. */
     private static java.util.List<android.view.View> buttons(Activity a) {
         java.util.List<android.view.View> out = new java.util.ArrayList<>();
         if (a != null) {
@@ -241,8 +241,11 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
 
     private static void collect(android.view.View v, java.util.List<android.view.View> out) {
         if (!v.isShown()) return;
-        String name = label(v);
-        if (v.isClickable() && v.isEnabled() && !name.isEmpty() && !name.equals("sos")) out.add(v);
+        boolean button = v instanceof android.widget.Button || v instanceof android.widget.ImageButton;
+        if (button && v.isClickable() && v.isEnabled()) {
+            String name = label(v);
+            if (!name.isEmpty() && !name.equals("sos")) out.add(v);
+        }
         if (v instanceof android.view.ViewGroup) {
             android.view.ViewGroup g = (android.view.ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) collect(g.getChildAt(i), out);

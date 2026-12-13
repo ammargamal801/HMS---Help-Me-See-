@@ -292,7 +292,7 @@ import java.util.Locale;
             codeView = UiKit.text(this, "Your link code: ...", 26, UiKit.INK);
             list.addView(codeView, UiKit.params(this, 12));
 
-            Button readCode = UiKit.button(this, "Read my code aloud", UiKit.BLUE);
+            Button readCode = UiKit.button(this, "Speak code", UiKit.BLUE);
             readCode.setOnClickListener(view -> speakCode());
             list.addView(readCode, UiKit.params(this, 8));
 

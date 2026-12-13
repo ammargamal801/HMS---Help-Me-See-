@@ -21,6 +21,7 @@ final class AuthForm {
         this.activity = activity;
         content = UiKit.card(activity);
         content.setFocusableInTouchMode(true);
+        content.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         TextView heading = UiKit.text(activity, title, 30, UiKit.INK);
         heading.setAccessibilityHeading(true);
         content.addView(heading, UiKit.params(activity, 0));

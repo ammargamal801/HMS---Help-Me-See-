@@ -35,8 +35,10 @@ final class CameraButtons {
                         && info != null && info.hasFlashUnit();
                 showFlash(flash, available, isTorchOn(camera));
             });
-            camera.getTorchState().observe(owner, state ->
-                    flash.setText(state != null && state == TorchState.ON ? "Flash off" : "Flash on"));
+            camera.getTorchState().observe(owner, state -> {
+                flash.setText(state != null && state == TorchState.ON ? "Flash off" : "Flash on");
+                VoiceControl.commandsChanged();
+            });
             flash.setOnClickListener(view -> {
                 CameraControl control = camera.getCameraControl();
                 if (control == null) {

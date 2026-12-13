@@ -38,7 +38,7 @@ public final class SosManager {
     public static final String SUCCESS_MESSAGE = "Help request sent";
 
     public interface Callback {
-        /** Firestore confirmed the alert. "Help request sent" was already spoken. */
+        /** Firestore confirmed the alert and confirmation was queued for speech. */
         void onSuccess();
 
         /** Nothing was sent. reason is short and readable. It was already spoken. */
