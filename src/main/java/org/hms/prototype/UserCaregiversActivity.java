@@ -17,7 +17,6 @@
     import java.util.ArrayList;
     import java.util.Date;
     import java.util.List;
-import java.util.Locale;
 
     /**
      * Screen for the blind USER (role "user"): shows their own link code, lists pending
@@ -270,8 +269,14 @@ import java.util.Locale;
         }
 
         private static String spokenNumber(int value) {
-            return new android.icu.text.RuleBasedNumberFormat(Locale.US,
-                    android.icu.text.RuleBasedNumberFormat.SPELLOUT).format(value);
+            String[] digits = {"zero", "one", "two", "three", "four",
+                    "five", "six", "seven", "eight", "nine"};
+            StringBuilder label = new StringBuilder();
+            for (char digit : Integer.toString(value).toCharArray()) {
+                if (label.length() > 0) label.append(' ');
+                label.append(digits[digit - '0']);
+            }
+            return label.toString();
         }
 
         private static String formatTime(Date time) {

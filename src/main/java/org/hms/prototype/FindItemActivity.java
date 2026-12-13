@@ -467,7 +467,8 @@ public final class FindItemActivity extends Activity {
             tagBgPaint.setColor(0xcc122044);
 
             tagTextPaint.setColor(Color.WHITE);
-            tagTextPaint.setTextSize(dp(13));
+            tagTextPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+                    13, getResources().getDisplayMetrics()));
             tagTextPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         }
 
@@ -497,12 +498,12 @@ public final class FindItemActivity extends Activity {
             float textWidth = tagTextPaint.measureText(tag);
             float padX = dp(8);
             float tagW = textWidth + padX * 2;
-            float tagHeight = dp(24);
+            float tagHeight = tagTextPaint.getFontSpacing() + dp(8);
             float tagLeft = Math.min(left, Math.max(dp(4), getWidth() - tagW - dp(4)));
             float tagTop = Math.max(dp(4), top - tagHeight - dp(4));
             RectF tagRect = new RectF(tagLeft, tagTop, tagLeft + tagW, tagTop + tagHeight);
             canvas.drawRoundRect(tagRect, dp(6), dp(6), tagBgPaint);
-            canvas.drawText(tag, tagLeft + padX, tagTop + dp(17), tagTextPaint);
+            canvas.drawText(tag, tagLeft + padX, tagTop + dp(4) - tagTextPaint.ascent(), tagTextPaint);
         }
     }
 }
