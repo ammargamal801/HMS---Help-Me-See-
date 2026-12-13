@@ -22,6 +22,7 @@
         <activity android:name=".AddPersonActivity" android:exported="false"/>
         <activity android:name=".WhoIsThisActivity" android:exported="false"/>
         <activity android:name=".SettingsActivity" android:exported="false"/>
+        <activity android:name=".FindItemActivity" android:exported="false"/>
         <activity android:name=".MoneyActivity" android:exported="false"/>
     </application>
 </manifest>

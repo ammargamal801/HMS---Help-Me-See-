@@ -186,7 +186,7 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         else if (text.contains("caregivers")) open(a, UserCaregiversActivity.class);
         else if (text.contains("faces")) open(a, FacesActivity.class);   // before "face"
         else if (text.contains("who") || text.contains("face")) open(a, WhoIsThisActivity.class);
-        else if (text.contains("find")) Speaker.say("Find my item is coming soon");
+        else if (text.contains("find")) open(a, FindItemActivity.class);
         else if (text.contains("read")) Speaker.say("Read text is coming soon");
     }
 
