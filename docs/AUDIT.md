@@ -66,3 +66,16 @@ The rules keep the existing document paths. A caregiver can read a profile and i
 The six-digit pairing code continues to serve as a request-routing code. Valid codes can be inferred from request success. Requests alone grant no read access. Existing Firestore records should be checked in staging before deployment. A caregiver can receive the full user profile when requesting a paired user's name because the profile fields share one Firestore document.
 
 Android backup remains disabled because face embeddings and names are stored locally in app-private files. Android 12 and newer also receive explicit face database exclusions for cloud backup and device transfer. The main manifest opts out of cleartext connections and only the launcher activity is exported. Notifications carry a private lock-screen visibility setting.
+
+### Findings from Android lint
+
+| Source | Severity | Finding and disposition |
+| --- | --- | --- |
+| `AddPersonActivity.java`, `WhoIsThisActivity.java` | Medium | Lint requires the CameraX image-access opt-in. The analyzer methods now opt in at the access point and keep ownership of each frame until ML Kit completes. |
+| `VoiceControl.java:33` | Medium | Lint identified an application-wide controller holding an activity. Its current activity and dialog are now weak references, and the set of started screens is weakly keyed. |
+| `AndroidManifest.xml:10` | Medium | Android API 28–30 need an explicit legacy backup policy. The manifest disables legacy full backup, with face data excluded by the Android 12+ policy as well. |
+| `build.gradle:32` | Medium | Lint reports that the pinned ONNX Runtime JNI library is not 16 KB aligned. The polish branch preserves the existing runtime. Devices with a 16 KB page size need a separate compatibility check before release. |
+| `src/main/res/drawable-nodpi/chair.jpg` | Low | Android lint sees no in-app use. `verify-yolo.py` references this file as a local verification image, so it stays in the repository. |
+| `build.gradle` and existing UI sources | Low | Dependency-update, target SDK, English string localization, and preview drawing warnings remain. Runtime version changes, added translations, and a preview rendering rewrite are outside this pass. |
+
+The merged APK manifest also contains two exported Firebase Auth browser callback activities, `GenericIdpActivity` and `RecaptchaActivity`. Both are supplied by the existing Auth SDK. The app's own activity exports are limited to the launcher. The SDK callback entries were retained to preserve the Auth SDK's browser flows. [Firebase browser-based sign-in](https://firebase.google.com/docs/auth/android/openid-connect) and [Firebase Android app verification](https://firebase.google.com/docs/auth/android/phone-auth).
