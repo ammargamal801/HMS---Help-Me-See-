@@ -107,9 +107,9 @@ public final class ReadTextActivity extends ComponentActivity {
             resultText.setText("Point camera at text and tap Read");
         } catch (RuntimeException exception) {
             cameraReady = false;
-            Log.e(TAG, "Camera unavailable", exception);
+            Log.e(TAG, "Camera unavailable");
             resultText.setText("Camera unavailable");
-            metricsText.setText(exception.getMessage() != null ? exception.getMessage() : "");
+            metricsText.setText("");
             Speaker.say("Camera unavailable");
         }
     }
@@ -147,7 +147,7 @@ public final class ReadTextActivity extends ComponentActivity {
                         try {
                             bitmap = toUprightBitmap(imageProxy);
                         } catch (Exception error) {
-                            Log.e(TAG, "Failed to decode captured image", error);
+                            Log.e(TAG, "Failed to decode captured image");
                         } finally {
                             imageProxy.close();
                         }
@@ -167,10 +167,10 @@ public final class ReadTextActivity extends ComponentActivity {
 
                     @Override
                     public void onError(ImageCaptureException exception) {
-                        Log.e(TAG, "Image capture failed", exception);
+                        Log.e(TAG, "Image capture failed");
                         postResult(
                                 "Capture failed",
-                                exception.getMessage() != null ? exception.getMessage() : "",
+                                "",
                                 "Could not capture image, please try again",
                                 false
                         );
@@ -220,15 +220,15 @@ public final class ReadTextActivity extends ComponentActivity {
                                 ocrMs,
                                 totalMs
                         );
-                        Log.i(TAG, "Recognized text (" + metrics + "): " + recognized);
+                        Log.i(TAG, "Text recognized. " + metrics);
                         postResult(recognized, metrics, recognized, true);
                     }
                 })
                 .addOnFailureListener(error -> {
-                    Log.e(TAG, "ML Kit text recognition failed", error);
+                    Log.e(TAG, "ML Kit text recognition failed");
                     postResult(
                             "Text recognition error",
-                            error.getMessage() != null ? error.getMessage() : "",
+                            "",
                             "Could not read text, please try again",
                             false
                     );

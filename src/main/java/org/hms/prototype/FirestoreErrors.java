@@ -23,13 +23,11 @@ public final class FirestoreErrors {
                 case UNAUTHENTICATED:
                     return "You are signed out. Please log in again.";
                 case FAILED_PRECONDITION:
-                    return "The database needs an index for this query. "
-                            + "Open Logcat, search for \"index\" and open the link in the error.";
+                    return "The database is still being set up. Contact the app owner.";
                 default:
                     break;
             }
         }
-        String message = error == null ? null : error.getMessage();
-        return message != null ? message : "Unknown error.";
+        return "The database request failed. Try again.";
     }
 }

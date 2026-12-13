@@ -52,7 +52,7 @@ public final class SosNotifier {
         channel.setDescription("Alerts sent by the person you care for when they need help");
         channel.setSound(sound, attributes);
         channel.enableVibration(true);
-        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         manager.createNotificationChannel(channel);
     }
 
@@ -91,6 +91,7 @@ public final class SosNotifier {
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setCategory(Notification.CATEGORY_ALARM)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
                 .setContentIntent(tap)
                 .build();
