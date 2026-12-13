@@ -45,11 +45,13 @@ public final class SettingsActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
         setContentView(scroll);
+        Speaker.say("Settings. Choose a speech speed or sign out.");
     }
 
     private void addSpeed(LinearLayout list, String label, float rate) {
         android.widget.Button button = UiKit.button(this, label, UiKit.BLUE);
         button.setOnClickListener(view -> {
+            UiKit.feedback(view);
             getSharedPreferences(Speaker.PREFS, MODE_PRIVATE).edit()
                     .putFloat(Speaker.KEY_RATE, rate).apply();
             Speaker.setRate(rate);

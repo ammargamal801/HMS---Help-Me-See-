@@ -94,6 +94,8 @@ public final class CaregiverActivity extends Activity {
 
         SosNotifier.createChannel(this);
         buildUi();
+        Speaker.init(this);
+        Speaker.say("Caregiver. Enter a six-digit link code or review your linked person's updates.");
         askForNotificationPermission();
         loadIdentity();
         showLinkedMode(false);
@@ -245,6 +247,7 @@ public final class CaregiverActivity extends Activity {
             String text = linkedName + " needs help. SOS sent at " + formatTime(alert.time) + ".";
             if (!SosNotifier.showSos(CaregiverActivity.this, "SOS alert", text)) {
                 Toast.makeText(CaregiverActivity.this, text, Toast.LENGTH_LONG).show();
+                if (hasWindowFocus()) Speaker.say(text);
             }
         }
 
@@ -262,7 +265,7 @@ public final class CaregiverActivity extends Activity {
         String code = codeInput.getText().toString().trim();
         sending = true;
         sendButton.setEnabled(false);
-        feedbackView.setText("Sending request...");
+        speakFeedback("Sending request...");
         repo.sendRequest(code, requests, new PairingRepository.Result() {
             @Override
             public void onDone() {
@@ -270,7 +273,7 @@ public final class CaregiverActivity extends Activity {
                 sending = false;
                 sendButton.setEnabled(true);
                 codeInput.setText("");
-                feedbackView.setText("Request sent. Waiting for the user to approve it.");
+                speakFeedback("Request sent. Waiting for the user to approve it.");
             }
 
             @Override
@@ -278,13 +281,13 @@ public final class CaregiverActivity extends Activity {
                 if (isDestroyed()) return;
                 sending = false;
                 sendButton.setEnabled(true);
-                feedbackView.setText(message);
+                speakFeedback(message);
             }
 
             @Override
             public void onSlow() {
                 if (isDestroyed()) return;
-                feedbackView.setText("No connection yet. The request will be sent when you are online.");
+                speakFeedback("No connection yet. The request will be sent when you are online.");
             }
         });
     }
@@ -296,19 +299,25 @@ public final class CaregiverActivity extends Activity {
         repo.cancelRequest(latest.id, new PairingRepository.Result() {
             @Override
             public void onDone() {
-                if (!isDestroyed()) feedbackView.setText("Request cancelled.");
+                if (!isDestroyed()) speakFeedback("Request cancelled.");
             }
 
             @Override
             public void onError(String message) {
-                if (!isDestroyed()) feedbackView.setText(message);
+                if (!isDestroyed()) speakFeedback(message);
             }
         });
+    }
+
+    private void speakFeedback(String message) {
+        feedbackView.setText(message);
+        if (hasWindowFocus()) Speaker.say(message);
     }
 
     private void renderRequestStatus() {
         if (requestStatusView == null) return;
         cancelButton.setVisibility(View.GONE);
+        VoiceControl.commandsChanged();
         if (requests.isEmpty()) {
             requestStatusView.setText(withLinkError("No request sent yet."));
             return;
@@ -346,6 +355,7 @@ public final class CaregiverActivity extends Activity {
             startActivity(intent);
         } catch (ActivityNotFoundException error) {
             Toast.makeText(this, "No maps app found on this phone", Toast.LENGTH_LONG).show();
+            Speaker.say("No maps app found on this phone");
         }
     }
 
@@ -372,6 +382,7 @@ public final class CaregiverActivity extends Activity {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
             askedNotifications = true;
+            Speaker.say("Caregiver. Allow notifications to hear SOS alerts.");
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
                     REQUEST_NOTIFICATIONS);
         }
@@ -381,7 +392,9 @@ public final class CaregiverActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQUEST_NOTIFICATIONS && notificationView != null) {
-            notificationView.setVisibility(SosNotifier.canPost(this) ? View.GONE : View.VISIBLE);
+            boolean enabled = SosNotifier.canPost(this);
+            notificationView.setVisibility(enabled ? View.GONE : View.VISIBLE);
+            if (!enabled) Speaker.say("Notifications are off. Open Caregiver to check for SOS alerts.");
         }
     }
 

@@ -143,6 +143,7 @@ public final class UserLocationSharer implements Application.ActivityLifecycleCa
         if (current != null && current.getClass() == permissionScreen) {
             if (!askedForPermission) {
                 askedForPermission = true;
+                Speaker.say("Allow location access to share your location with your caregiver or send an S O S.");
                 current.requestPermissions(new String[]{
                         Manifest.permission.ACCESS_FINE_LOCATION,
                         Manifest.permission.ACCESS_COARSE_LOCATION}, REQUEST_LOCATION);

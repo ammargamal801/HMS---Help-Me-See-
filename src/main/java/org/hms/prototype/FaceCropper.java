@@ -8,6 +8,7 @@ import androidx.camera.core.ImageProxy;
 
 import com.google.mlkit.vision.face.Face;
 import com.google.mlkit.vision.face.FaceDetection;
+import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.face.FaceDetector;
 import com.google.mlkit.vision.face.FaceDetectorOptions;
 
@@ -17,6 +18,27 @@ import java.util.List;
 final class FaceCropper {
 
     private FaceCropper() {}
+
+    static void detect(FaceDetector detector, InputImage image, ImageProxy frame,
+                       java.util.concurrent.Executor worker, java.util.function.BooleanSupplier closing,
+                       java.util.function.Consumer<List<Face>> onFaces, Runnable onFailure) {
+        detector.process(image).addOnCompleteListener(Runnable::run, task -> {
+            try {
+                worker.execute(() -> {
+                    try {
+                        if (closing.getAsBoolean()) return;
+                        if (task.isSuccessful()) onFaces.accept(task.getResult());
+                        else if (!task.isCanceled()) onFailure.run();
+                    } finally {
+                        frame.close();
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException stopped) {
+                // A detector result can arrive after the activity shuts down its worker.
+                frame.close();
+            }
+        });
+    }
 
     static FaceDetector createDetector() {
         FaceDetectorOptions options = new FaceDetectorOptions.Builder()

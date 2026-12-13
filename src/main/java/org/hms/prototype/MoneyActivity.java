@@ -41,6 +41,7 @@ public final class MoneyActivity extends ComponentActivity {
     private TextView metricsText;
     private Button checkButton;
     private Button repeatButton;
+    private Button flashButton;
 
     private LifecycleCameraController cameraController;
     private ExecutorService workerExecutor;
@@ -55,23 +56,29 @@ public final class MoneyActivity extends ComponentActivity {
         super.onCreate(savedState);
         Speaker.init(this);
         setContentView(R.layout.activity_money);
+        Speaker.say("Money. Point your camera at an Egyptian banknote and choose Check money.");
 
         previewView = findViewById(R.id.moneyPreview);
         resultText = findViewById(R.id.moneyResultText);
         metricsText = findViewById(R.id.moneyMetricsText);
         checkButton = findViewById(R.id.btnCheckMoney);
         repeatButton = findViewById(R.id.btnRepeatMoney);
+        flashButton = findViewById(R.id.btnCameraFlash);
 
         workerExecutor = Executors.newSingleThreadExecutor();
         loadModelAsync();
 
-        checkButton.setOnClickListener(view -> onCheckMoneyClicked());
+        checkButton.setOnClickListener(view -> {
+            UiKit.feedback(view);
+            onCheckMoneyClicked();
+        });
         repeatButton.setOnClickListener(view -> onRepeatClicked());
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) {
             startCamera();
         } else {
+            Speaker.say("Money. Allow camera access to recognize a banknote.");
             requestPermissions(
                     new String[]{Manifest.permission.CAMERA},
                     CAMERA_PERMISSION_REQUEST
@@ -106,6 +113,7 @@ public final class MoneyActivity extends ComponentActivity {
             cameraController.setCameraSelector(CameraSelector.DEFAULT_BACK_CAMERA);
             previewView.setController(cameraController);
             cameraController.bindToLifecycle(this);
+            CameraButtons.connect(this, previewView, cameraController, flashButton, null, null);
             cameraReady = true;
         } catch (RuntimeException exception) {
             cameraReady = false;

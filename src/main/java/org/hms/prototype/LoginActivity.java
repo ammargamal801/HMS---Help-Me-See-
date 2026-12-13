@@ -4,22 +4,24 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
-import android.view.Gravity;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import android.widget.EditText;
+import android.util.Patterns;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
-import android.widget.Toast;
+import android.widget.EditText;
 
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.Source;
 
-public class LoginActivity extends Activity {
-
+public final class LoginActivity extends Activity {
     private EditText emailInput;
     private EditText passwordInput;
+    private AuthForm form;
+    private Button loginButton;
+    private Button signUpButton;
 
     private FirebaseAuth auth;
     private FirebaseFirestore db;
@@ -27,202 +29,99 @@ public class LoginActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
         auth = FirebaseAuth.getInstance();
         db = FirebaseFirestore.getInstance();
-
         Speaker.init(this);
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(40, 40, 40, 40);
-        layout.setGravity(Gravity.CENTER);
-
-        TextView title = new TextView(this);
-        title.setText("Login");
-        title.setTextSize(28);
-        title.setGravity(Gravity.CENTER);
-
-        emailInput = new EditText(this);
-        emailInput.setHint("Email Address");
-        emailInput.setInputType(
-                InputType.TYPE_CLASS_TEXT |
-                        InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-        );
-
-        passwordInput = new EditText(this);
-        passwordInput.setHint("Password");
-        passwordInput.setInputType(
-                InputType.TYPE_CLASS_TEXT |
-                        InputType.TYPE_TEXT_VARIATION_PASSWORD
-        );
-
-        Button loginButton = new Button(this);
-        loginButton.setText("Login");
-
-        Button signUpButton = new Button(this);
-        signUpButton.setText("Create Account");
-
-        layout.addView(title);
-        layout.addView(emailInput);
-        layout.addView(passwordInput);
-        layout.addView(loginButton);
-        layout.addView(signUpButton);
-
-        setContentView(layout);
-
-        loginButton.setOnClickListener(v -> loginUser());
-
-        signUpButton.setOnClickListener(v -> {
-            Intent intent = new Intent(
-                    LoginActivity.this,
-                    SignUpActivity.class
-            );
-            startActivity(intent);
+        form = new AuthForm(this, "Sign in");
+        emailInput = form.field(R.id.auth_email, "Email address",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                View.AUTOFILL_HINT_USERNAME);
+        passwordInput = form.field(R.id.auth_password, "Password",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                View.AUTOFILL_HINT_PASSWORD);
+        emailInput.setNextFocusForwardId(R.id.auth_password);
+        passwordInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        passwordInput.setOnEditorActionListener((view, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            loginUser();
+            return true;
         });
+        form.passwordVisibility(passwordInput);
+        loginButton = form.action("Sign in", UiKit.BLUE, this::loginUser);
+        signUpButton = form.action("Create account", UiKit.GREY,
+                () -> startActivity(new Intent(this, SignUpActivity.class)));
 
-        // Auto Login
-        if (auth.getCurrentUser() != null) {
-            String uid = auth.getCurrentUser().getUid();
-            getUserRole(uid);
+        FirebaseUser current = auth.getCurrentUser();
+        if (current != null) {
+            setBusy(true);
+            getUserRole(current.getUid());
+        } else {
+            boolean accountCreated = getIntent().getBooleanExtra(SignUpActivity.ACCOUNT_CREATED, false);
+            getIntent().removeExtra(SignUpActivity.ACCOUNT_CREATED);
+            Speaker.say((accountCreated ? "Caregiver account created. " : "")
+                    + "Sign in. Enter your email and password, or choose Create account.");
         }
+    }
+
+    private void setBusy(boolean busy) {
+        loginButton.setEnabled(!busy);
+        signUpButton.setEnabled(!busy);
     }
 
     private void loginUser() {
-
+        if (!loginButton.isEnabled()) return;
         String email = emailInput.getText().toString().trim();
         String password = passwordInput.getText().toString();
-
-        if (email.isEmpty() || password.isEmpty()) {
-
-            String message = "Please enter email and password";
-
-            Toast.makeText(this,
-                    message,
-                    Toast.LENGTH_SHORT).show();
-
-            Speaker.say(message);
+        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            form.error("Enter a valid email address.", emailInput);
+            return;
+        }
+        if (password.isEmpty()) {
+            form.error("Enter your password.", passwordInput);
             return;
         }
 
-        auth.signInWithEmailAndPassword(email, password)
-                .addOnCompleteListener(this, task -> {
-
-                    if (task.isSuccessful()) {
-
-                        if (auth.getCurrentUser() == null) {
-
-                            String message = "Unable to get user account";
-
-                            Toast.makeText(this,
-                                    message,
-                                    Toast.LENGTH_LONG).show();
-
-                            Speaker.say(message);
-                            return;
-                        }
-
-                        String uid = auth.getCurrentUser().getUid();
-
-                        getUserRole(uid);
-
-                    } else {
-
-                        String error = task.getException() != null
-                                ? task.getException().getMessage()
-                                : "Login failed";
-
-                        Toast.makeText(this,
-                                error,
-                                Toast.LENGTH_LONG).show();
-
-                        Speaker.say(error);
-                    }
-                });
+        form.clearError();
+        setBusy(true);
+        auth.signInWithEmailAndPassword(email, password).addOnCompleteListener(task -> {
+            if (isFinishing() || isDestroyed()) return;
+            FirebaseUser current = auth.getCurrentUser();
+            if (task.isSuccessful() && current != null) {
+                getUserRole(current.getUid());
+            } else {
+                setBusy(false);
+                form.error(AuthForm.authError(task.getException(), "Sign-in failed. Check your email and password."),
+                        null);
+            }
+        });
     }
 
     private void getUserRole(String uid) {
-        // The role never changes, so read the copy saved on the phone first (no network).
-        // Only if it is not there (first login on this phone) ask the server.
-        db.collection("users").document(uid).get(Source.CACHE)
-                .addOnSuccessListener(this::openScreenForRole)
-                .addOnFailureListener(cacheMiss -> db.collection("users").document(uid).get()
+        var profile = db.collection(FirestorePaths.USERS).document(uid);
+        profile.get(Source.CACHE).addOnSuccessListener(this::openScreenForRole)
+                .addOnFailureListener(cacheMiss -> profile.get()
                         .addOnSuccessListener(this::openScreenForRole)
-                        .addOnFailureListener(this::showProfileError));
+                        .addOnFailureListener(error -> profileError("Could not load your profile. Try signing in again.")));
     }
 
     private void openScreenForRole(DocumentSnapshot document) {
-
-                    if (!document.exists()) {
-
-                        String message = "User profile not found";
-
-                        Toast.makeText(this,
-                                message,
-                                Toast.LENGTH_LONG).show();
-
-                        Speaker.say(message);
-                        return;
-                    }
-
-                    String role = document.getString("role");
-
-                    if (role == null || role.trim().isEmpty()) {
-
-                        String message = "User role is missing";
-
-                        Toast.makeText(this,
-                                message,
-                                Toast.LENGTH_LONG).show();
-
-                        Speaker.say(message);
-                        return;
-                    }
-
-                    if (role.equalsIgnoreCase("user")) {
-
-                        Toast.makeText(this,
-                                "Welcome User",
-                                Toast.LENGTH_SHORT).show();
-
-                        Intent intent = new Intent(
-                                LoginActivity.this,
-                                HomeActivity.class
-                        );
-
-                        startActivity(intent);
-                        finish();
-
-                    } else if (role.equalsIgnoreCase("caregiver")) {
-
-                        Toast.makeText(this,
-                                "Welcome Caregiver",
-                                Toast.LENGTH_SHORT).show();
-
-                        startActivity(new Intent(LoginActivity.this, CaregiverActivity.class));
-                        finish();
-
-                    } else {
-
-                        String message = "Invalid user role";
-
-                        Toast.makeText(this,
-                                message,
-                                Toast.LENGTH_LONG).show();
-
-                        Speaker.say(message);
-                    }
+        if (isFinishing() || isDestroyed()) return;
+        String role = document.getString(FirestorePaths.F_ROLE);
+        if (FirestorePaths.ROLE_USER.equalsIgnoreCase(role)) {
+            startActivity(new Intent(this, HomeActivity.class));
+            finish();
+        } else if (FirestorePaths.ROLE_CAREGIVER.equalsIgnoreCase(role)) {
+            startActivity(new Intent(this, CaregiverActivity.class));
+            finish();
+        } else {
+            profileError("Your account profile is incomplete. Try signing in again.");
+        }
     }
 
-    private void showProfileError(Exception e) {
-
-                    String message = "Failed to load profile: "
-                            + e.getMessage();
-
-                    Toast.makeText(this,
-                            message,
-                            Toast.LENGTH_LONG).show();
-
-                    Speaker.say(message);
+    private void profileError(String message) {
+        if (isFinishing() || isDestroyed()) return;
+        setBusy(false);
+        form.error(message, null);
     }
 }

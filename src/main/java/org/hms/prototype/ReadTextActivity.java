@@ -49,6 +49,7 @@ public final class ReadTextActivity extends ComponentActivity {
     private Button readButton;
     private Button repeatButton;
     private Button stopButton;
+    private Button flashButton;
 
     private LifecycleCameraController cameraController;
     private ExecutorService workerExecutor;
@@ -63,6 +64,7 @@ public final class ReadTextActivity extends ComponentActivity {
         super.onCreate(savedState);
         Speaker.init(this);
         setContentView(R.layout.activity_read_text);
+        Speaker.say("Read text. Point your camera at text and choose Read.");
 
         previewView = findViewById(R.id.readTextPreview);
         resultText = findViewById(R.id.readTextResult);
@@ -70,11 +72,15 @@ public final class ReadTextActivity extends ComponentActivity {
         readButton = findViewById(R.id.btnReadText);
         repeatButton = findViewById(R.id.btnRepeatText);
         stopButton = findViewById(R.id.btnStopSpeech);
+        flashButton = findViewById(R.id.btnCameraFlash);
 
         workerExecutor = Executors.newSingleThreadExecutor();
         textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
 
-        readButton.setOnClickListener(view -> onReadClicked());
+        readButton.setOnClickListener(view -> {
+            UiKit.feedback(view);
+            onReadClicked();
+        });
         repeatButton.setOnClickListener(view -> onRepeatClicked());
         stopButton.setOnClickListener(view -> onStopClicked());
 
@@ -82,6 +88,7 @@ public final class ReadTextActivity extends ComponentActivity {
                 == PackageManager.PERMISSION_GRANTED) {
             startCamera();
         } else {
+            Speaker.say("Read text. Allow camera access to read text aloud.");
             requestPermissions(
                     new String[]{Manifest.permission.CAMERA},
                     CAMERA_PERMISSION_REQUEST
@@ -97,13 +104,14 @@ public final class ReadTextActivity extends ComponentActivity {
             cameraController.setCameraSelector(CameraSelector.DEFAULT_BACK_CAMERA);
             previewView.setController(cameraController);
             cameraController.bindToLifecycle(this);
+            CameraButtons.connect(this, previewView, cameraController, flashButton, null, null);
             cameraReady = true;
             resultText.setText("Point camera at text and tap Read");
         } catch (RuntimeException exception) {
             cameraReady = false;
-            Log.e(TAG, "Camera unavailable", exception);
+            Log.e(TAG, "Camera unavailable");
             resultText.setText("Camera unavailable");
-            metricsText.setText(exception.getMessage() != null ? exception.getMessage() : "");
+            metricsText.setText("");
             Speaker.say("Camera unavailable");
         }
     }
@@ -141,7 +149,7 @@ public final class ReadTextActivity extends ComponentActivity {
                         try {
                             bitmap = toUprightBitmap(imageProxy);
                         } catch (Exception error) {
-                            Log.e(TAG, "Failed to decode captured image", error);
+                            Log.e(TAG, "Failed to decode captured image");
                         } finally {
                             imageProxy.close();
                         }
@@ -161,10 +169,10 @@ public final class ReadTextActivity extends ComponentActivity {
 
                     @Override
                     public void onError(ImageCaptureException exception) {
-                        Log.e(TAG, "Image capture failed", exception);
+                        Log.e(TAG, "Image capture failed");
                         postResult(
                                 "Capture failed",
-                                exception.getMessage() != null ? exception.getMessage() : "",
+                                "",
                                 "Could not capture image, please try again",
                                 false
                         );
@@ -214,15 +222,15 @@ public final class ReadTextActivity extends ComponentActivity {
                                 ocrMs,
                                 totalMs
                         );
-                        Log.i(TAG, "Recognized text (" + metrics + "): " + recognized);
+                        Log.i(TAG, "Text recognized. " + metrics);
                         postResult(recognized, metrics, recognized, true);
                     }
                 })
                 .addOnFailureListener(error -> {
-                    Log.e(TAG, "ML Kit text recognition failed", error);
+                    Log.e(TAG, "ML Kit text recognition failed");
                     postResult(
                             "Text recognition error",
-                            error.getMessage() != null ? error.getMessage() : "",
+                            "",
                             "Could not read text, please try again",
                             false
                     );

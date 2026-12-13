@@ -1,107 +1,102 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#F5F7FB"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:fillViewport="true">
 
-    <TextView
-        android:id="@+id/readTextTitle"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:accessibilityHeading="true"
-        android:text="Read text"
-        android:textColor="#122044"
-        android:textSize="26sp"
-        android:textStyle="bold" />
+        android:orientation="vertical"
+        android:padding="16dp">
 
-    <androidx.camera.view.PreviewView
-        android:id="@+id/readTextPreview"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_weight="1"
-        android:contentDescription="Camera preview for reading text" />
+        <TextView
+            android:id="@+id/readTextTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:text="@string/hms_read_text"
+            android:textColor="#122044"
+            android:textSize="26sp"
+            android:textStyle="bold" />
 
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="12dp"
-        android:layout_weight="1"
-        android:background="#FFFFFF"
-        android:contentDescription="Recognized text area"
-        android:padding="14dp">
+        <Button
+            android:id="@+id/btnReadText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/money_btn_primary"
+            android:minHeight="84dp"
+            android:text="@string/hms_read"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp" />
 
         <TextView
             android:id="@+id/readTextResult"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
             android:accessibilityLiveRegion="polite"
-            android:text="Point camera at text and tap Read"
+            android:background="@drawable/money_result_card"
+            android:padding="14dp"
+            android:text="@string/hms_read_instruction"
             android:textColor="#122044"
             android:textSize="22sp"
             android:textStyle="bold" />
-    </ScrollView>
-
-    <TextView
-        android:id="@+id/readTextMetrics"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text=""
-        android:textColor="#556070"
-        android:textSize="14sp" />
-
-    <Button
-        android:id="@+id/btnReadText"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:background="#2045D4"
-        android:contentDescription="Read text from camera"
-        android:minHeight="76dp"
-        android:text="Read"
-        android:textAllCaps="false"
-        android:textColor="#FFFFFF"
-        android:textSize="22sp"
-        android:textStyle="bold" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:orientation="horizontal">
 
         <Button
             android:id="@+id/btnRepeatText"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="#334155"
-            android:contentDescription="Repeat last read text"
-            android:minHeight="64dp"
-            android:text="Repeat"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/money_btn_secondary"
+            android:minHeight="72dp"
+            android:text="@string/hms_repeat_text"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:textColor="#122044"
+            android:textSize="20sp" />
 
         <Button
             android:id="@+id/btnStopSpeech"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:layout_weight="1"
-            android:background="#C62828"
-            android:contentDescription="Stop reading aloud"
-            android:minHeight="64dp"
-            android:text="Stop"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/money_btn_secondary"
+            android:minHeight="72dp"
+            android:text="@string/hms_stop_reading"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+            android:textColor="#122044"
+            android:textSize="20sp" />
 
-</LinearLayout>
+        <Button
+            android:id="@+id/btnCameraFlash"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/money_btn_secondary"
+            android:minHeight="72dp"
+            android:text="@string/hms_flash_on"
+            android:textAllCaps="false"
+            android:textColor="#122044"
+            android:textSize="20sp"
+            android:visibility="gone" />
+
+        <androidx.camera.view.PreviewView
+            android:id="@+id/readTextPreview"
+            android:layout_width="match_parent"
+            android:layout_height="208dp"
+            android:layout_marginTop="12dp"
+            android:importantForAccessibility="noHideDescendants" />
+
+        <TextView
+            android:id="@+id/readTextMetrics"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:importantForAccessibility="no"
+            android:textColor="#334463"
+            android:textSize="14sp" />
+    </LinearLayout>
+</ScrollView>

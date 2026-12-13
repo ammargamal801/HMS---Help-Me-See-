@@ -1,1 +1,2 @@
 src/main/assets/model-en-us/** -text
+gradlew text eol=lf

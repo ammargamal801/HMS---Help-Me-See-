@@ -104,7 +104,7 @@ final class FaceStore {
                 }
             }
         } catch (IOException | JSONException e) {
-            Log.e(TAG, "Failed to load saved faces", e);
+            Log.e(TAG, "Failed to load saved faces: " + e.getClass().getSimpleName());
         }
         return people;
     }

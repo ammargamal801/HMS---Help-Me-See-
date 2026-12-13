@@ -2,6 +2,7 @@ package org.hms.prototype;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Application;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -19,6 +20,10 @@ import org.vosk.android.SpeechService;
 import org.vosk.android.StorageService;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /** M2: always-on offline voice control (Vosk). Turned on from Home, stays on across screens
  *  until the user says "stop" or "close", or the app leaves the screen (power button, home key). */
@@ -35,8 +40,10 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     private final Application app;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable resume = () -> pause(false);
-    private Activity current;
-    private final java.util.Set<Activity> started = new java.util.HashSet<>();
+    private WeakReference<Activity> current = new WeakReference<>(null);
+    private WeakReference<AlertDialog> dialog = new WeakReference<>(null);
+    private String listeningGrammar;
+    private final Set<Activity> started = Collections.newSetFromMap(new WeakHashMap<>());
     private Model model;
     private SpeechService service;
     private boolean on;
@@ -60,7 +67,7 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
             instance = new VoiceControl(home.getApplication());
             instance.loadModel();
         }
-        instance.current = home;
+        instance.current = new WeakReference<>(home);
     }
 
     /** Loads the model in the background as soon as Home opens, so the first tap is fast. */
@@ -101,12 +108,31 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         });
     }
 
+    static void commandsChanged() {
+        VoiceControl voice = instance;
+        if (voice == null || !voice.on) return;
+        voice.main.removeCallbacks(voice.refresh);
+        voice.main.postDelayed(voice.refresh, 300);
+    }
+
+    static void trackDialog(Activity owner, AlertDialog dialog) {
+        VoiceControl voice = instance;
+        if (voice == null || voice.current.get() != owner) return;
+        voice.dialog = new WeakReference<>(dialog);
+        dialog.setOnDismissListener(ignored -> {
+            if (voice.dialog.get() == dialog) voice.dialog.clear();
+            commandsChanged();
+        });
+        commandsChanged();
+    }
+
     private void pause(boolean paused) {
         if (service != null) service.setPause(paused);
     }
 
     private void turnOn(Activity from) {
         if (from.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Speaker.say("Allow microphone access to use voice commands.");
             from.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_REQUEST);
             return;
         }
@@ -117,7 +143,7 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     }
 
     private void keepAwake(boolean awake) {
-        Activity a = current;
+        Activity a = current.get();
         if (a == null) return;
         if (awake) a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -130,8 +156,14 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
 
     private void startListening(boolean announce) {
         try {
+            String grammar = grammarFor(current.get());
+            if (!announce && service != null && grammar.equals(listeningGrammar)) {
+                keepAwake(true);
+                return;
+            }
             if (service != null) { service.stop(); service.shutdown(); service = null; }
-            service = new SpeechService(new Recognizer(model, RATE, grammarFor(current)), RATE);
+            service = new SpeechService(new Recognizer(model, RATE, grammar), RATE);
+            listeningGrammar = grammar;
             service.startListening(this);
             if (speaking) service.setPause(true);
             if (announce) Speaker.say("Voice control on. Say a command");
@@ -158,23 +190,27 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         catch (JSONException e) { return; }
         text = text.replace("[unk]", "").trim();
         if (text.isEmpty()) return;   // noise or unknown words: stay quiet
-        Log.i(TAG, "heard: " + text);
         restartIdleTimer();
         run(text);
     }
 
     private void run(String text) {
-        Activity a = current;
+        Activity a = current.get();
         if (a == null) return;
+        AlertDialog visibleDialog = dialog.get();
         if (text.contains("help")) {   // safety first, but needs two "help" to avoid false alarms
             long now = System.currentTimeMillis();
             if (now - helpAskedAt < HELP_CONFIRM_MS) { helpAskedAt = 0; SosManager.sendSos(a, null); }
             else { helpAskedAt = now; Speaker.say("Say help again to send S O S"); }
         } else if (clickButton(a, text)) {
-            // pressed a button on this screen
+            commandsChanged();
         } else if (text.equals("stop") || text.equals("close")) {
             turnOff("Voice control off");
-        } else if (text.contains("home")) {
+        } else if (visibleDialog != null && visibleDialog.isShowing()) {
+            if (text.equals("back")) visibleDialog.dismiss();
+        } else if (a instanceof LoginActivity || a instanceof SignUpActivity) {
+            if (text.equals("back")) a.finish();
+        } else if (text.equals("home")) {
             a.startActivity(new Intent(a, HomeActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         } else if (text.contains("back")) {
@@ -197,17 +233,25 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         return false;
     }
 
-    /** Every visible, enabled, clickable view with a name on this screen. New buttons are picked up automatically. */
+    /** Every visible, enabled button with a name on this screen. New buttons are picked up automatically. */
     private static java.util.List<android.view.View> buttons(Activity a) {
         java.util.List<android.view.View> out = new java.util.ArrayList<>();
-        if (a != null) collect(a.getWindow().getDecorView(), out);
+        if (a != null) {
+            AlertDialog visible = instance == null ? null : instance.dialog.get();
+            android.view.Window window = visible != null && visible.isShowing()
+                    ? visible.getWindow() : a.getWindow();
+            if (window != null) collect(window.getDecorView(), out);
+        }
         return out;
     }
 
     private static void collect(android.view.View v, java.util.List<android.view.View> out) {
         if (!v.isShown()) return;
-        String name = label(v);
-        if (v.isClickable() && v.isEnabled() && !name.isEmpty() && !name.equals("sos")) out.add(v);
+        boolean button = v instanceof android.widget.Button || v instanceof android.widget.ImageButton;
+        if (button && v.isClickable() && v.isEnabled()) {
+            String name = label(v);
+            if (!name.isEmpty() && !name.equals("sos")) out.add(v);
+        }
         if (v instanceof android.view.ViewGroup) {
             android.view.ViewGroup g = (android.view.ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) collect(g.getChildAt(i), out);
@@ -243,7 +287,9 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     }
 
     @Override public void onActivityResumed(Activity a) {
-        current = a;
+        current = new WeakReference<>(a);
+        AlertDialog visible = dialog.get();
+        if (visible != null && !visible.isShowing()) dialog.clear();
         main.removeCallbacks(refresh);
         main.postDelayed(refresh, 300);   // rebuild the word list once this screen's buttons are laid out
     }
@@ -261,5 +307,5 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
-    @Override public void onActivityDestroyed(Activity a) { if (current == a) current = null; }
+    @Override public void onActivityDestroyed(Activity a) { if (current.get() == a) current.clear(); }
 }

@@ -22,6 +22,10 @@ public final class UiKit {
         return Math.round(size * context.getResources().getDisplayMetrics().density);
     }
 
+    static void feedback(android.view.View view) {
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
     public static TextView text(Context context, String value, int sp, int color) {
         TextView view = new TextView(context);
         view.setText(value);

@@ -30,6 +30,8 @@ import java.util.concurrent.Future;
 final class CameraFeed {
     interface Listener {
         void onPreviewFormat(Size size, int rotation);
+        void onFlashState(boolean available, boolean on, boolean announce);
+        void onFlashError();
         void onDetection(YoloDetector.Detection detection);
         void onError();
     }
@@ -50,6 +52,9 @@ final class CameraFeed {
     private boolean failed;
     private CameraDevice camera;
     private CameraCaptureSession session;
+    private CaptureRequest.Builder previewRequest;
+    private boolean hasFlash;
+    private boolean torchOn;
     private ImageReader reader;
     private final Future<YoloDetector> detector;
     private int rotation;
@@ -80,6 +85,24 @@ final class CameraFeed {
         worker.post(this::release);
     }
 
+    void toggleFlash() {
+        worker.post(() -> {
+            if (closed || failed || !hasFlash || session == null || previewRequest == null) return;
+            boolean enable = !torchOn;
+            previewRequest.set(CaptureRequest.FLASH_MODE,
+                    enable ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+            try {
+                session.setRepeatingRequest(previewRequest.build(), null, worker);
+                torchOn = enable;
+                listener.onFlashState(true, torchOn, true);
+            } catch (CameraAccessException | IllegalArgumentException | IllegalStateException error) {
+                previewRequest.set(CaptureRequest.FLASH_MODE,
+                        torchOn ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+                listener.onFlashError();
+            }
+        });
+    }
+
     private void prepare() {
         if (closed) return;
         try {
@@ -96,6 +119,7 @@ final class CameraFeed {
                 Integer sensor = info.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 rotation = ((sensor == null ? 0 : sensor) - displayRotation + 360) % 360;
                 cameraId = id;
+                hasFlash = Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
                 reader = ImageReader.newInstance(analysisSize.getWidth(), analysisSize.getHeight(),
                         ImageFormat.YUV_420_888, 4);
                 reader.setOnImageAvailableListener(this::handleFrame, worker);
@@ -169,6 +193,8 @@ final class CameraFeed {
                                 request.addTarget(previewSurface);
                                 request.addTarget(reader.getSurface());
                                 session.setRepeatingRequest(request.build(), null, worker);
+                                previewRequest = request;
+                                listener.onFlashState(hasFlash, false, false);
                             } catch (CameraAccessException | IllegalStateException error) {
                                 fail(error);
                             }

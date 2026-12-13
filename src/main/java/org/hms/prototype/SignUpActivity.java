@@ -5,9 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Patterns;
-import android.view.Gravity;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.Button;
 import android.widget.Toast;
@@ -25,6 +23,7 @@ import java.security.SecureRandom;
 import java.util.Locale;
 
 public class SignUpActivity extends Activity {
+    static final String ACCOUNT_CREATED = "org.hms.prototype.ACCOUNT_CREATED";
 
     private EditText nameInput;
     private EditText emailInput;
@@ -32,6 +31,8 @@ public class SignUpActivity extends Activity {
     private EditText confirmPasswordInput;
 
     private Spinner roleInput;
+    private AuthForm form;
+    private Button signUpButton;
 
     private FirebaseAuth auth;
     private FirebaseFirestore db;
@@ -45,70 +46,34 @@ public class SignUpActivity extends Activity {
         auth = FirebaseAuth.getInstance();
         db = FirebaseFirestore.getInstance();
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(40, 40, 40, 40);
-        layout.setGravity(Gravity.CENTER);
-
-        TextView title = new TextView(this);
-        title.setText("Create Account");
-        title.setTextSize(28);
-        title.setGravity(Gravity.CENTER);
-
-        nameInput = new EditText(this);
-        nameInput.setHint("Full Name");
-
-        emailInput = new EditText(this);
-        emailInput.setHint("Email Address");
-        emailInput.setInputType(
-                InputType.TYPE_CLASS_TEXT |
-                        InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-        );
-
-        passwordInput = new EditText(this);
-        passwordInput.setHint("Password");
-        passwordInput.setInputType(
-                InputType.TYPE_CLASS_TEXT |
-                        InputType.TYPE_TEXT_VARIATION_PASSWORD
-        );
-
-        confirmPasswordInput = new EditText(this);
-        confirmPasswordInput.setHint("Confirm Password");
-        confirmPasswordInput.setInputType(
-                InputType.TYPE_CLASS_TEXT |
-                        InputType.TYPE_TEXT_VARIATION_PASSWORD
-        );
+        Speaker.init(this);
+        form = new AuthForm(this, "Create account");
+        nameInput = form.field(R.id.auth_name, "Full name",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PERSON_NAME, View.AUTOFILL_HINT_NAME);
+        emailInput = form.field(R.id.auth_email, "Email address",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, "newUsername");
+        int passwordType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        passwordInput = form.field(R.id.auth_password, "Password", passwordType, "newPassword");
+        confirmPasswordInput = form.field(R.id.auth_confirm_password, "Confirm password",
+                passwordType, "newPassword");
+        nameInput.setNextFocusForwardId(R.id.auth_email);
+        emailInput.setNextFocusForwardId(R.id.auth_password);
+        passwordInput.setNextFocusForwardId(R.id.auth_confirm_password);
+        confirmPasswordInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        form.passwordVisibility(passwordInput, confirmPasswordInput);
 
         roleInput = new Spinner(this);
-
-        String[] roles = {"User", "Caregiver"};
-
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this,
-                android.R.layout.simple_spinner_item,
-                roles
-        );
-
-        adapter.setDropDownViewResource(
-                android.R.layout.simple_spinner_dropdown_item
-        );
-
+        roleInput.setId(R.id.auth_role);
+        roleInput.setMinimumHeight(UiKit.dp(this, 72));
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, new String[]{"User", "Caregiver"});
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         roleInput.setAdapter(adapter);
-
-        Button signUpButton = new Button(this);
-        signUpButton.setText("Create Account");
-
-        layout.addView(title);
-        layout.addView(nameInput);
-        layout.addView(emailInput);
-        layout.addView(passwordInput);
-        layout.addView(confirmPasswordInput);
-        layout.addView(roleInput);
-        layout.addView(signUpButton);
-
-        setContentView(layout);
-
-        signUpButton.setOnClickListener(v -> createAccount());
+        form.label("Account type", R.id.auth_role);
+        form.content.addView(roleInput, UiKit.params(this, 0));
+        signUpButton = form.action("Create account", UiKit.BLUE, this::createAccount);
+        form.action("Back to sign in", UiKit.GREY, this::finish);
+        Speaker.say("Create account. Enter your details, then choose your account type.");
     }
 
     private void createAccount() {
@@ -126,31 +91,25 @@ public class SignUpActivity extends Activity {
                 ? "user"
                 : "caregiver";
 
-        if (name.isEmpty() || email.isEmpty()
-                || password.isEmpty() || confirmPassword.isEmpty()) {
-
-            Toast.makeText(this,
-                    "Please fill in all fields",
-                    Toast.LENGTH_SHORT).show();
+        if (!signUpButton.isEnabled()) return;
+        if (name.isEmpty()) {
+            form.error("Enter your full name.", nameInput);
             return;
         }
-
         if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            emailInput.setError("Enter a valid email");
+            form.error("Enter a valid email address.", emailInput);
             return;
         }
-
         if (password.length() < 6) {
-            passwordInput.setError(
-                    "Password must be at least 6 characters");
+            form.error("Use at least six characters for your password.", passwordInput);
             return;
         }
-
         if (!password.equals(confirmPassword)) {
-            confirmPasswordInput.setError(
-                    "Passwords do not match");
+            form.error("Passwords do not match.", confirmPasswordInput);
             return;
         }
+        form.clearError();
+        signUpButton.setEnabled(false);
 
         auth.createUserWithEmailAndPassword(email, password)
                 .addOnCompleteListener(this, task -> {
@@ -158,9 +117,7 @@ public class SignUpActivity extends Activity {
                     if (task.isSuccessful()) {
 
                         if (auth.getCurrentUser() == null) {
-                            Toast.makeText(this,
-                                    "Account created, but user data is unavailable",
-                                    Toast.LENGTH_LONG).show();
+                            showError("Account created, but the profile is unavailable.");
                             return;
                         }
 
@@ -170,13 +127,8 @@ public class SignUpActivity extends Activity {
 
                     } else {
 
-                        String error = task.getException() != null
-                                ? task.getException().getMessage()
-                                : "Registration failed";
-
-                        Toast.makeText(this,
-                                error,
-                                Toast.LENGTH_LONG).show();
+                        showError(AuthForm.authError(task.getException(),
+                                "Could not create the account. Check your details and try again."));
                     }
                 });
     }
@@ -208,14 +160,13 @@ public class SignUpActivity extends Activity {
                                 LoginActivity.class
                         );
 
+                        intent.putExtra(ACCOUNT_CREATED, true);
                         startActivity(intent);
                         finish();
                     })
                     .addOnFailureListener(e -> {
 
-                        Toast.makeText(this,
-                                "Failed to save user data: " + e.getMessage(),
-                                Toast.LENGTH_LONG).show();
+                        showError("Could not save your profile. Check your connection and try again.");
                     });
 
             return;
@@ -231,9 +182,7 @@ public class SignUpActivity extends Activity {
             int remainingAttempts) {
 
         if (remainingAttempts <= 0) {
-            Toast.makeText(this,
-                    "Could not generate a unique link code. Please try again.",
-                    Toast.LENGTH_LONG).show();
+            showError("Could not save your profile and link code. Check your connection and try again.");
             return;
         }
 
@@ -267,7 +216,7 @@ public class SignUpActivity extends Activity {
                 .addOnSuccessListener(unused -> {
 
                     Toast.makeText(this,
-                            "Account created! Link Code: " + linkCode,
+                            "Account created. Your link code is on the Caregivers screen.",
                             Toast.LENGTH_LONG).show();
 
                     Intent intent = new Intent(
@@ -275,6 +224,7 @@ public class SignUpActivity extends Activity {
                             HomeActivity.class
                     );
 
+                    intent.putExtra(ACCOUNT_CREATED, true);
                     startActivity(intent);
                     finish();
                 })
@@ -286,12 +236,11 @@ public class SignUpActivity extends Activity {
                             userData,
                             remainingAttempts - 1
                     );
-
-                    if (remainingAttempts == 1) {
-                        Toast.makeText(this,
-                                "Failed to save profile. Check Firestore Rules and connection.",
-                                Toast.LENGTH_LONG).show();
-                    }
                 });
+    }
+    private void showError(String message) {
+        if (isFinishing() || isDestroyed()) return;
+        signUpButton.setEnabled(true);
+        form.error(message, null);
     }
 }

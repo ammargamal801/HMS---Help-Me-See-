@@ -1,113 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F6F7F2"
-    android:layoutDirection="ltr"
-    android:orientation="vertical">
-
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true"
-        android:scrollbars="none">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="20dp">
-
-            <TextView
-                android:id="@+id/moneyTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:accessibilityHeading="true"
-                android:text="Money"
-                android:textColor="#122044"
-                android:textSize="30sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/moneyInstruction"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="Point the camera at an Egyptian banknote, then tap Check money."
-                android:textColor="#334463"
-                android:textSize="16sp" />
-
-            <androidx.camera.view.PreviewView
-                android:id="@+id/moneyPreview"
-                android:layout_width="match_parent"
-                android:layout_height="280dp"
-                android:layout_marginTop="16dp"
-                android:background="#122044"
-                android:contentDescription="Camera preview for Egyptian money detection" />
-
-            <LinearLayout
-                android:id="@+id/moneyResultCard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/money_result_card"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:id="@+id/moneyResultLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Result"
-                    android:textColor="#31477A"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/moneyResultText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Loading money model..."
-                    android:textColor="#122044"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/moneyMetricsText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Confidence: -- • Time: -- ms"
-                    android:textColor="#334463"
-                    android:textSize="15sp" />
-            </LinearLayout>
-        </LinearLayout>
-    </ScrollView>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="#C0CBE2" />
+    android:background="#F5F7FB"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#E9EEFB"
         android:orientation="vertical"
-        android:padding="18dp">
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/moneyTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:text="@string/hms_money"
+            android:textColor="#122044"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/moneyInstruction"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/hms_money_instruction"
+            android:textColor="#334463"
+            android:textSize="16sp" />
 
         <Button
             android:id="@+id/btnCheckMoney"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:background="@drawable/money_btn_primary"
-            android:contentDescription="Check Egyptian banknote in front of the camera"
             android:minHeight="84dp"
-            android:text="Check money"
+            android:text="@string/hms_check_money"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/moneyResultText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:accessibilityLiveRegion="polite"
+            android:background="@drawable/money_result_card"
+            android:padding="14dp"
+            android:text="@string/hms_money_loading"
+            android:textColor="#122044"
             android:textSize="22sp"
             android:textStyle="bold" />
 
@@ -115,14 +59,41 @@
             android:id="@+id/btnRepeatMoney"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/money_btn_secondary"
-            android:contentDescription="Repeat last money detection result"
-            android:minHeight="64dp"
-            android:text="Repeat result"
+            android:minHeight="72dp"
+            android:text="@string/hms_repeat_result"
             android:textAllCaps="false"
             android:textColor="#122044"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:textSize="20sp" />
+
+        <Button
+            android:id="@+id/btnCameraFlash"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/money_btn_secondary"
+            android:minHeight="72dp"
+            android:text="@string/hms_flash_on"
+            android:textAllCaps="false"
+            android:textColor="#122044"
+            android:textSize="20sp"
+            android:visibility="gone" />
+
+        <androidx.camera.view.PreviewView
+            android:id="@+id/moneyPreview"
+            android:layout_width="match_parent"
+            android:layout_height="208dp"
+            android:layout_marginTop="12dp"
+            android:importantForAccessibility="noHideDescendants" />
+
+        <TextView
+            android:id="@+id/moneyMetricsText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:importantForAccessibility="no"
+            android:textColor="#334463"
+            android:textSize="14sp" />
     </LinearLayout>
-</LinearLayout>
+</ScrollView>

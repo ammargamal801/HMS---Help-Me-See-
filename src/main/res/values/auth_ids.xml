@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="auth_name" type="id" />
+    <item name="auth_email" type="id" />
+    <item name="auth_password" type="id" />
+    <item name="auth_confirm_password" type="id" />
+    <item name="auth_role" type="id" />
+</resources>

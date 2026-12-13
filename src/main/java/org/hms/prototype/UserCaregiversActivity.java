@@ -44,6 +44,7 @@
             super.onCreate(savedState);
             Speaker.init(this);
             buildUi();
+            Speaker.say("Caregivers. Choose Speak code or review a link request.");
         }
 
         @Override
@@ -66,7 +67,7 @@
             stopListening();
             FirebaseUser me = FirebaseAuth.getInstance().getCurrentUser();
             if (me == null) {
-                statusView.setText("You are not signed in.");
+                showStatus("You are not signed in.");
                 return;
             }
             myUid = me.getUid();
@@ -81,7 +82,7 @@
 
                         @Override
                         public void onError(String message) {
-                            statusView.setText("Could not load your caregivers: " + message);
+                            showStatus("Could not load your caregivers: " + message);
                         }
                     });
 
@@ -100,7 +101,7 @@
 
                 @Override
                 public void onError(String message) {
-                    if (started) statusView.setText(message);
+                    if (started) showStatus(message);
                 }
             });
         }
@@ -120,7 +121,7 @@
 
                         @Override
                         public void onError(String message) {
-                            statusView.setText("Could not load requests: " + message);
+                            showStatus("Could not load requests: " + message);
                         }
                     });
         }
@@ -152,13 +153,12 @@
 
                 @Override
                 public void onError(String message) {
-                    statusView.setText("Could not approve: " + message);
-                    Speaker.say("Could not approve the request");
+                    showStatus("Could not approve: " + message);
                 }
 
                 @Override
                 public void onSlow() {
-                    statusView.setText("No connection yet. The answer will be sent when you are online.");
+                    showStatus("No connection yet. The answer will be sent when you are online.");
                 }
             });
         }
@@ -173,14 +173,13 @@
 
                 @Override
                 public void onError(String message) {
-                    statusView.setText("Could not reject: " + message);
-                    Speaker.say("Could not reject the request");
+                    showStatus("Could not reject: " + message);
                 }
             });
         }
 
         private void confirmRemove(PairingRepository.Link link) {
-            new AlertDialog.Builder(this)
+            AlertDialog confirmation = new AlertDialog.Builder(this)
                     .setTitle("Remove this caregiver?")
                     .setMessage("They will no longer see your location or SOS alerts.")
                     .setPositiveButton("Remove", (dialog, which) ->
@@ -193,15 +192,29 @@
 
                                 @Override
                                 public void onError(String message) {
-                                    statusView.setText("Could not remove: " + message);
+                                    showStatus("Could not remove: " + message);
                                 }
                             }))
                     .setNegativeButton("Cancel", null)
                     .show();
+            String prompt = "Remove this caregiver? Choose Remove or Cancel.";
+            Speaker.say(prompt);
+            confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setMinHeight(UiKit.dp(this, 72));
+            confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).setMinHeight(UiKit.dp(this, 72));
+            VoiceControl.trackDialog(this, confirmation);
+        }
+
+        private void showStatus(String message) {
+            if (!started) return;
+            statusView.setText(message);
+            Speaker.say(message);
         }
 
         private void speakCode() {
-            if (linkCode == null) return;
+            if (linkCode == null) {
+                Speaker.say("Your link code is still loading.");
+                return;
+            }
             StringBuilder spaced = new StringBuilder();
             for (char digit : linkCode.toCharArray()) spaced.append(digit).append(' ');
             Speaker.say("Your link code is " + spaced.toString().trim());
@@ -211,22 +224,23 @@
 
         private void renderPending(List<PairingRepository.Request> pending) {
             pendingContainer.removeAllViews();
+            VoiceControl.commandsChanged();
             if (pending.isEmpty()) {
                 pendingContainer.addView(UiKit.text(this, "No requests waiting.", 18, UiKit.GREY));
                 return;
             }
+            int index = 0;
             for (PairingRepository.Request request : pending) {
+                String suffix = pending.size() > 1 ? " request " + spokenNumber(++index) : "";
                 LinearLayout row = UiKit.card(this);
                 row.addView(UiKit.text(this, "A caregiver wants to link with you.\nRequested: "
                         + formatTime(request.createdAt), 18, UiKit.INK));
 
-                Button approveButton = UiKit.button(this, "Approve", UiKit.GREEN);
-                approveButton.setContentDescription("Approve this caregiver");
+                Button approveButton = UiKit.button(this, "Approve" + suffix, UiKit.GREEN);
                 approveButton.setOnClickListener(view -> approve(request));
                 row.addView(approveButton, UiKit.params(this, 10));
 
-                Button rejectButton = UiKit.button(this, "Reject", UiKit.RED);
-                rejectButton.setContentDescription("Reject this caregiver");
+                Button rejectButton = UiKit.button(this, "Reject" + suffix, UiKit.RED);
                 rejectButton.setOnClickListener(view -> reject(request));
                 row.addView(rejectButton, UiKit.params(this, 8));
 
@@ -236,20 +250,33 @@
 
         private void renderCaregivers() {
             caregiversContainer.removeAllViews();
+            VoiceControl.commandsChanged();
             if (caregivers.isEmpty()) {
                 caregiversContainer.addView(UiKit.text(this, "No caregiver linked.", 18, UiKit.GREY));
                 return;
             }
+            int index = 0;
             for (PairingRepository.Link link : caregivers) {
+                String suffix = caregivers.size() > 1 ? " caregiver " + spokenNumber(++index) : "";
                 LinearLayout row = UiKit.card(this);
                 row.addView(UiKit.text(this, "Linked caregiver\nSince: " + formatTime(link.linkedAt),
                         18, UiKit.INK));
-                Button removeButton = UiKit.button(this, "Remove", UiKit.GREY);
-                removeButton.setContentDescription("Remove this caregiver");
+                Button removeButton = UiKit.button(this, "Remove" + suffix, UiKit.GREY);
                 removeButton.setOnClickListener(view -> confirmRemove(link));
                 row.addView(removeButton, UiKit.params(this, 10));
                 caregiversContainer.addView(row, UiKit.params(this, 10));
             }
+        }
+
+        private static String spokenNumber(int value) {
+            String[] digits = {"zero", "one", "two", "three", "four",
+                    "five", "six", "seven", "eight", "nine"};
+            StringBuilder label = new StringBuilder();
+            for (char digit : Integer.toString(value).toCharArray()) {
+                if (label.length() > 0) label.append(' ');
+                label.append(digits[digit - '0']);
+            }
+            return label.toString();
         }
 
         private static String formatTime(Date time) {
@@ -270,7 +297,7 @@
             codeView = UiKit.text(this, "Your link code: ...", 26, UiKit.INK);
             list.addView(codeView, UiKit.params(this, 12));
 
-            Button readCode = UiKit.button(this, "Read my code aloud", UiKit.BLUE);
+            Button readCode = UiKit.button(this, "Speak code", UiKit.BLUE);
             readCode.setOnClickListener(view -> speakCode());
             list.addView(readCode, UiKit.params(this, 8));
 

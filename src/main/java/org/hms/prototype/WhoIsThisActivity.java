@@ -42,10 +42,13 @@ public final class WhoIsThisActivity extends ComponentActivity {
 
     private PreviewView cameraPreview;
     private TextView result;
+    private Button flashButton;
+    private Button switchCameraButton;
     private LifecycleCameraController cameraController;
 
     private FaceDetector faceDetector;
-    private FaceEmbedder faceEmbedder;
+    private volatile FaceEmbedder faceEmbedder;
+    private volatile boolean closing;
     private FaceStore faceStore;
     private ExecutorService cameraExecutor;
 
@@ -65,7 +68,6 @@ public final class WhoIsThisActivity extends ComponentActivity {
 
         faceStore = new FaceStore(this);
         faceDetector = FaceCropper.createDetector();
-        faceEmbedder = new FaceEmbedder(getAssets());
         cameraExecutor = Executors.newSingleThreadExecutor();
 
         LinearLayout layout = new LinearLayout(this);
@@ -103,7 +105,6 @@ public final class WhoIsThisActivity extends ComponentActivity {
 
         Button recognizeButton = new Button(this);
         recognizeButton.setText("Who is this?");
-        recognizeButton.setContentDescription("Identify who is in front of the camera now");
         UiHelper.stylePrimaryButton(this, recognizeButton);
         LinearLayout.LayoutParams buttonParams =
                 new LinearLayout.LayoutParams(-1, -2);
@@ -116,12 +117,25 @@ public final class WhoIsThisActivity extends ComponentActivity {
             Speaker.say("Checking");
         });
 
-        setContentView(layout);
+        flashButton = UiKit.button(this, "Flash on", UiKit.GREY);
+        flashButton.setVisibility(android.view.View.GONE);
+        layout.addView(flashButton, UiKit.params(this, 8));
+        switchCameraButton = UiKit.button(this, "Switch camera", UiKit.GREY);
+        switchCameraButton.setVisibility(android.view.View.GONE);
+        layout.addView(switchCameraButton, UiKit.params(this, 8));
+        cameraPreview.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(layout);
+        setContentView(scroll);
+        Speaker.say("Who is this. Point the camera at a person you have saved.");
+        cameraExecutor.execute(() -> faceEmbedder = new FaceEmbedder(getApplicationContext().getAssets()));
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) {
             startCamera();
         } else {
+            Speaker.say("Who is this. Allow camera access to recognize saved faces.");
             requestPermissions(
                     new String[]{Manifest.permission.CAMERA},
                     CAMERA_PERMISSION_REQUEST
@@ -135,18 +149,23 @@ public final class WhoIsThisActivity extends ComponentActivity {
             cameraController.setCameraSelector(CameraSelector.DEFAULT_BACK_CAMERA);
             cameraPreview.setController(cameraController);
             cameraController.bindToLifecycle(this);
+            CameraButtons.connect(this, cameraPreview, cameraController, flashButton,
+                    switchCameraButton, () -> true);
             cameraController.setImageAnalysisAnalyzer(
                     cameraExecutor,
                     this::processImageProxy
             );
             result.setText("Camera started. Scanning for faces...");
         } catch (RuntimeException exception) {
-            result.setText("Unable to start camera: " + exception.getMessage());
+            result.setText("Unable to start camera");
+            Speaker.say("Unable to start camera");
         }
     }
 
+    // Keep the MediaImage valid until the detector callback closes its ImageProxy.
+    @androidx.annotation.OptIn(markerClass = androidx.camera.core.ExperimentalGetImage.class)
     private void processImageProxy(ImageProxy imageProxy) {
-        if (imageProxy.getImage() == null) {
+        if (closing || imageProxy.getImage() == null) {
             imageProxy.close();
             return;
         }
@@ -164,22 +183,12 @@ public final class WhoIsThisActivity extends ComponentActivity {
                     imageProxy.getImageInfo().getRotationDegrees()
             );
 
-            faceDetector.process(inputImage)
-                    .addOnSuccessListener(cameraExecutor, faces -> {
-                        try {
-                            handleDetectedFaces(imageProxy, faces);
-                        } finally {
-                            imageProxy.close();
-                        }
-                    })
-                    .addOnFailureListener(cameraExecutor, exception -> {
-                        imageProxy.close();
-                        updateUi("Face detection failed: " + exception.getMessage(), null, null);
-                    })
-                    .addOnCanceledListener(cameraExecutor, imageProxy::close);
-        } catch (Exception exception) {
+            FaceCropper.detect(faceDetector, inputImage, imageProxy, cameraExecutor,
+                    () -> closing, faces -> handleDetectedFaces(imageProxy, faces),
+                    () -> updateUi("Could not detect a face", "FACE_ERROR", "Could not detect a face"));
+        } catch (RuntimeException exception) {
             imageProxy.close();
-            updateUi("Image processing error: " + exception.getMessage(), null, null);
+            updateUi("Could not detect a face", "FACE_ERROR", "Could not detect a face");
         }
     }
 
@@ -230,7 +239,7 @@ public final class WhoIsThisActivity extends ComponentActivity {
                 );
             }
         } catch (Exception exception) {
-            updateUi("Recognition error: " + exception.getMessage(), null, null);
+            updateUi("Could not recognize the face", "FACE_ERROR", "Could not recognize the face");
         } finally {
             if (cropped != null && !cropped.isRecycled()) {
                 cropped.recycle();
@@ -283,21 +292,22 @@ public final class WhoIsThisActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        closing = true;
         if (cameraController != null) {
             cameraController.clearImageAnalysisAnalyzer();
             cameraController.unbind();
         }
         if (cameraExecutor != null) {
+            cameraExecutor.execute(() -> {
+                if (faceDetector != null) faceDetector.close();
+                if (faceEmbedder != null) {
+                    try {
+                        faceEmbedder.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
             cameraExecutor.shutdown();
-        }
-        if (faceDetector != null) {
-            faceDetector.close();
-        }
-        if (faceEmbedder != null) {
-            try {
-                faceEmbedder.close();
-            } catch (Exception ignored) {
-            }
         }
         Speaker.stop();
         super.onDestroy();
