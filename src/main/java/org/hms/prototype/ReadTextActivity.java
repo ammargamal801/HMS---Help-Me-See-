@@ -64,6 +64,7 @@ public final class ReadTextActivity extends ComponentActivity {
         super.onCreate(savedState);
         Speaker.init(this);
         setContentView(R.layout.activity_read_text);
+        Speaker.say("Read text. Point your camera at text and choose Read.");
 
         previewView = findViewById(R.id.readTextPreview);
         resultText = findViewById(R.id.readTextResult);
@@ -87,6 +88,7 @@ public final class ReadTextActivity extends ComponentActivity {
                 == PackageManager.PERMISSION_GRANTED) {
             startCamera();
         } else {
+            Speaker.say("Read text. Allow camera access to read text aloud.");
             requestPermissions(
                     new String[]{Manifest.permission.CAMERA},
                     CAMERA_PERMISSION_REQUEST

@@ -132,7 +132,7 @@ public final class AddPersonActivity extends ComponentActivity {
 
         captureButton = new Button(this);
         captureButton.setText("Start Capturing");
-        captureButton.setContentDescription("Start capturing 5 face photos to save this person");
+        VoiceControl.commandsChanged();
         UiHelper.stylePrimaryButton(this, captureButton);
         LinearLayout.LayoutParams buttonParams =
                 new LinearLayout.LayoutParams(-1, -2);
@@ -148,11 +148,13 @@ public final class AddPersonActivity extends ComponentActivity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(layout);
         setContentView(scroll);
+        Speaker.say("Add person. Enter a name, then choose Start capturing.");
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) {
             startCamera();
         } else {
+            Speaker.say("Add person. Allow camera access to save face samples on this phone.");
             requestPermissions(
                     new String[]{Manifest.permission.CAMERA},
                     CAMERA_PERMISSION_REQUEST
@@ -203,7 +205,7 @@ public final class AddPersonActivity extends ComponentActivity {
         isCapturing = true;
 
         captureButton.setText("Cancel Capturing");
-        captureButton.setContentDescription("Cancel capturing face photos");
+        VoiceControl.commandsChanged();
         statusText.setText("Look at the camera. Capturing 0 of " + REQUIRED_PHOTOS + "...");
         Speaker.say("Look at the camera. Capturing 5 photos for " + name);
     }
@@ -211,7 +213,7 @@ public final class AddPersonActivity extends ComponentActivity {
     private void stopCapturing(String message) {
         isCapturing = false;
         captureButton.setText("Start Capturing");
-        captureButton.setContentDescription("Start capturing 5 face photos to save this person");
+        VoiceControl.commandsChanged();
         statusText.setText(message);
     }
 

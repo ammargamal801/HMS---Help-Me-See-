@@ -36,6 +36,8 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable resume = () -> pause(false);
     private Activity current;
+    private android.app.AlertDialog dialog;
+    private String listeningGrammar;
     private final java.util.Set<Activity> started = new java.util.HashSet<>();
     private Model model;
     private SpeechService service;
@@ -108,12 +110,24 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         voice.main.postDelayed(voice.refresh, 300);
     }
 
+    static void trackDialog(Activity owner, android.app.AlertDialog dialog) {
+        VoiceControl voice = instance;
+        if (voice == null || voice.current != owner) return;
+        voice.dialog = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (voice.dialog == dialog) voice.dialog = null;
+            commandsChanged();
+        });
+        commandsChanged();
+    }
+
     private void pause(boolean paused) {
         if (service != null) service.setPause(paused);
     }
 
     private void turnOn(Activity from) {
         if (from.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Speaker.say("Allow microphone access to use voice commands.");
             from.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_REQUEST);
             return;
         }
@@ -137,8 +151,14 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
 
     private void startListening(boolean announce) {
         try {
+            String grammar = grammarFor(current);
+            if (!announce && service != null && grammar.equals(listeningGrammar)) {
+                keepAwake(true);
+                return;
+            }
             if (service != null) { service.stop(); service.shutdown(); service = null; }
-            service = new SpeechService(new Recognizer(model, RATE, grammarFor(current)), RATE);
+            service = new SpeechService(new Recognizer(model, RATE, grammar), RATE);
+            listeningGrammar = grammar;
             service.startListening(this);
             if (speaking) service.setPause(true);
             if (announce) Speaker.say("Voice control on. Say a command");
@@ -180,7 +200,11 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
             commandsChanged();
         } else if (text.equals("stop") || text.equals("close")) {
             turnOff("Voice control off");
-        } else if (text.contains("home")) {
+        } else if (dialog != null && dialog.isShowing()) {
+            if (text.equals("back")) dialog.dismiss();
+        } else if (a instanceof LoginActivity || a instanceof SignUpActivity) {
+            if (text.equals("back")) a.finish();
+        } else if (text.equals("home")) {
             a.startActivity(new Intent(a, HomeActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         } else if (text.contains("back")) {
@@ -206,7 +230,12 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
     /** Every visible, enabled, clickable view with a name on this screen. New buttons are picked up automatically. */
     private static java.util.List<android.view.View> buttons(Activity a) {
         java.util.List<android.view.View> out = new java.util.ArrayList<>();
-        if (a != null) collect(a.getWindow().getDecorView(), out);
+        if (a != null) {
+            android.app.AlertDialog visible = instance == null ? null : instance.dialog;
+            android.view.Window window = visible != null && visible.isShowing()
+                    ? visible.getWindow() : a.getWindow();
+            if (window != null) collect(window.getDecorView(), out);
+        }
         return out;
     }
 
@@ -250,6 +279,7 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
 
     @Override public void onActivityResumed(Activity a) {
         current = a;
+        if (dialog != null && !dialog.isShowing()) dialog = null;
         main.removeCallbacks(refresh);
         main.postDelayed(refresh, 300);   // rebuild the word list once this screen's buttons are laid out
     }

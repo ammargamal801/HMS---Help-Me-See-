@@ -1,6 +1,10 @@
 package org.hms.prototype;
 
 import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.view.View;
+
+import java.lang.ref.WeakReference;
 import android.content.Context;
 import android.location.Location;
 import android.os.Handler;
@@ -54,9 +58,12 @@ public final class SosManager {
     private static final class Request {
         final long started = SystemClock.elapsedRealtime();
         final Callback callback;
+        final WeakReference<View> senderView;
 
-        Request(Callback callback) {
+        Request(Context context, Callback callback) {
             this.callback = callback;
+            senderView = new WeakReference<>(context instanceof Activity
+                    ? ((Activity) context).getWindow().getDecorView() : null);
         }
 
         void log(String stage) {
@@ -71,7 +78,7 @@ public final class SosManager {
     private SosManager() {}
 
     public static void sendSos(Context context, Callback callback) {
-        Request attempt = new Request(callback);
+        Request attempt = new Request(context, callback);
         attempt.log("trigger pressed or spoken");
         Context app = context.getApplicationContext();
         Speaker.init(app);
@@ -152,6 +159,8 @@ public final class SosManager {
                     finished[0] = true;
                     handler.removeCallbacks(slow);
                     attempt.release();
+                    View sender = attempt.senderView.get();
+                    if (sender != null && sender.isAttachedToWindow()) UiKit.feedback(sender);
                     Speaker.say(SUCCESS_MESSAGE, () -> attempt.log("confirmation speech started"));
                     if (callback != null) callback.onSuccess();
                 })

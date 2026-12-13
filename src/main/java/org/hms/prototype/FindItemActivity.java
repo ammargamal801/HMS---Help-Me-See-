@@ -87,6 +87,7 @@ public final class FindItemActivity extends Activity {
         categories = loadCategories();
         model = modelWorker.submit(() -> new YoloDetector(getApplicationContext().getAssets()));
         buildLayout();
+        Speaker.say("Find my item. Choose an item to look for.");
     }
 
     private void buildLayout() {
@@ -94,7 +95,9 @@ public final class FindItemActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(PAPER);
         root.setPadding(dp(20), dp(16), dp(20), dp(16));
-        setContentView(root);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(root);
+        setContentView(scroll);
 
         TextView title = new TextView(this);
         title.setText("Find my item");
@@ -113,20 +116,14 @@ public final class FindItemActivity extends Activity {
         prompt.setPadding(0, dp(8), 0, dp(12));
         selectionSection.addView(prompt);
 
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-
         for (String item : TARGET_ITEMS) {
             Button btn = makeButton(capitalize(item), BLUE, Color.WHITE);
             btn.setOnClickListener(v -> onItemChosen(item));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
             params.topMargin = dp(10);
-            list.addView(btn, params);
+            selectionSection.addView(btn, params);
         }
-        scroll.addView(list);
-        selectionSection.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        root.addView(selectionSection, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(selectionSection, new LinearLayout.LayoutParams(-1, -2));
 
         cameraSection = new LinearLayout(this);
         cameraSection.setOrientation(LinearLayout.VERTICAL);
@@ -152,6 +149,7 @@ public final class FindItemActivity extends Activity {
 
         cameraFrame = new FrameLayout(this);
         cameraFrame.setBackgroundColor(INK);
+        cameraFrame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         livePreview = new SurfaceView(this);
         livePreview.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override
@@ -174,7 +172,7 @@ public final class FindItemActivity extends Activity {
         cameraFrame.addView(boxOverlay, new FrameLayout.LayoutParams(-1, -1));
         cameraFrame.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitPreview());
 
-        LinearLayout.LayoutParams camParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        LinearLayout.LayoutParams camParams = new LinearLayout.LayoutParams(-1, dp(208));
         camParams.bottomMargin = dp(14);
         cameraSection.addView(cameraFrame, camParams);
 
@@ -199,7 +197,7 @@ public final class FindItemActivity extends Activity {
         });
         cameraSection.addView(flashButton, UiKit.params(this, 8));
 
-        root.addView(cameraSection, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(cameraSection, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void onItemChosen(String item) {
@@ -208,6 +206,7 @@ public final class FindItemActivity extends Activity {
         if (selectedCategoryIndex < 0) return;
 
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            Speaker.say("Allow camera access to find the chosen item.");
             requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
         } else {
             startSearch();
@@ -236,7 +235,9 @@ public final class FindItemActivity extends Activity {
         selectionSection.setVisibility(View.GONE);
         cameraSection.setVisibility(View.VISIBLE);
         repeatButton.setVisibility(View.GONE);
-        statusText.setText("Searching silently for: " + selectedItem);
+        statusText.setText("Searching for " + selectedItem);
+        Speaker.say("Searching for " + selectedItem + ". Move the camera slowly.");
+        VoiceControl.commandsChanged();
         resultHeading.setText("Looking for " + selectedItem + "...");
         timingText.setText("Frame time: -- ms");
         boxOverlay.invalidate();
@@ -294,6 +295,7 @@ public final class FindItemActivity extends Activity {
                 runOnUiThread(() -> {
                     if (listener != this) return;
                     statusText.setText("Camera unavailable.");
+                    Speaker.say("Camera unavailable. Choose another item or go back.");
                     stopSearch();
                 });
             }
@@ -334,6 +336,8 @@ public final class FindItemActivity extends Activity {
         statusText.setText("Found!");
         resultHeading.setText(sentence);
         repeatButton.setVisibility(View.VISIBLE);
+        UiKit.feedback(resultHeading);
+        VoiceControl.commandsChanged();
         Speaker.say(sentence);
     }
 

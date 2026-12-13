@@ -2,8 +2,6 @@ package org.hms.prototype;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.widget.Button;
@@ -11,7 +9,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Home screen: one large button per feature. A null screen means that feature is not merged yet. */
+/** Home screen: one large button per feature. */
 public final class HomeActivity extends Activity {
     private static final int BLUE = 0xff2045d4;
     private static final int RED = 0xffc62828;
@@ -47,28 +45,21 @@ public final class HomeActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
         setContentView(scroll);
+        Speaker.say("Help Me See home. Choose a feature or turn on Voice control.");
     }
 
     private void addButton(LinearLayout list, String label, int color, Class<? extends Activity> screen) {
-        addActionButton(list, label, color, () -> {
-            if (screen != null) startActivity(new Intent(this, screen));
-            else Speaker.say(label + " is coming soon");
-        });
+        addActionButton(list, label, color, () -> startActivity(new Intent(this, screen)));
     }
 
     /** Same look as addButton, but runs the given action when pressed (used by SOS). */
     private void addActionButton(LinearLayout list, String label, int color, Runnable onClick) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setAllCaps(false);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        button.setTextColor(Color.WHITE);
-        button.setMinHeight(dp(color == RED ? 96 : 72));
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(color);
-        shape.setCornerRadius(dp(14));
-        button.setBackground(shape);
-        button.setOnClickListener(view -> onClick.run());
+        Button button = UiKit.button(this, label, color);
+        if (color == RED) button.setMinHeight(dp(96));
+        button.setOnClickListener(view -> {
+            UiKit.feedback(view);
+            onClick.run();
+        });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(color == RED ? 28 : 12);
         list.addView(button, params);

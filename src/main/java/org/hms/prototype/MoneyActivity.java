@@ -56,6 +56,7 @@ public final class MoneyActivity extends ComponentActivity {
         super.onCreate(savedState);
         Speaker.init(this);
         setContentView(R.layout.activity_money);
+        Speaker.say("Money. Point your camera at an Egyptian banknote and choose Check money.");
 
         previewView = findViewById(R.id.moneyPreview);
         resultText = findViewById(R.id.moneyResultText);
@@ -77,6 +78,7 @@ public final class MoneyActivity extends ComponentActivity {
                 == PackageManager.PERMISSION_GRANTED) {
             startCamera();
         } else {
+            Speaker.say("Money. Allow camera access to recognize a banknote.");
             requestPermissions(
                     new String[]{Manifest.permission.CAMERA},
                     CAMERA_PERMISSION_REQUEST

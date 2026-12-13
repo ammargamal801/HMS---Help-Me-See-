@@ -105,7 +105,6 @@ public final class WhoIsThisActivity extends ComponentActivity {
 
         Button recognizeButton = new Button(this);
         recognizeButton.setText("Who is this?");
-        recognizeButton.setContentDescription("Identify who is in front of the camera now");
         UiHelper.stylePrimaryButton(this, recognizeButton);
         LinearLayout.LayoutParams buttonParams =
                 new LinearLayout.LayoutParams(-1, -2);
@@ -129,11 +128,13 @@ public final class WhoIsThisActivity extends ComponentActivity {
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(layout);
         setContentView(scroll);
+        Speaker.say("Who is this. Point the camera at a person you have saved.");
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) {
             startCamera();
         } else {
+            Speaker.say("Who is this. Allow camera access to recognize saved faces.");
             requestPermissions(
                     new String[]{Manifest.permission.CAMERA},
                     CAMERA_PERMISSION_REQUEST

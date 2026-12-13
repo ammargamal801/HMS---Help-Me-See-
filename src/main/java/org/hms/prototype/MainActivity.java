@@ -93,6 +93,7 @@ public final class MainActivity extends Activity {
         font = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL);
         buildLayout();
         renderState();
+        Speaker.say("Around me. Choose Start describing and point the camera at an object.");
     }
 
     private void buildLayout() {
@@ -119,7 +120,8 @@ public final class MainActivity extends Activity {
         mark.setForeground(new Glyph("brand", Color.WHITE, dp(21)));
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         header.addView(mark, new LinearLayout.LayoutParams(dp(34), dp(34)));
-        TextView brand = label("Help Me See", 18, 700, INK);
+        TextView brand = label("Around me", 22, 700, INK);
+        brand.setAccessibilityHeading(true);
         LinearLayout.LayoutParams brandSpace = new LinearLayout.LayoutParams(-1, -2);
         brandSpace.setMarginStart(dp(10));
         header.addView(brand, brandSpace);
@@ -184,7 +186,10 @@ public final class MainActivity extends Activity {
 
         toggle = control(true);
         toggle.setId(R.id.description_toggle);
-        toggle.setOnClickListener(view -> toggleDescription());
+        toggle.setOnClickListener(view -> {
+            UiKit.feedback(view);
+            toggleDescription();
+        });
         add(dock, toggle, -1, 0);
 
         replay = control(false);
@@ -209,6 +214,7 @@ public final class MainActivity extends Activity {
             stopDescription();
             scheduleSpeech("Description stopped", 350);
         } else if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            Speaker.say("Allow camera access to describe objects around you.");
             requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
         } else {
             startDescription();
@@ -388,6 +394,7 @@ public final class MainActivity extends Activity {
         lastPosition = pos;
         repeatAfterAbsence = false;
         renderResult();
+        UiKit.feedback(heading);
         speakResult(0);
     }
 

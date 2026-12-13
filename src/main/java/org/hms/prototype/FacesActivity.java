@@ -42,7 +42,10 @@ public final class FacesActivity extends Activity {
                 WhoIsThisActivity.class
         );
 
-        setContentView(layout);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(layout);
+        setContentView(scroll);
+        Speaker.say("Faces. Choose Add person or Who is this.");
     }
 
     private void addButton(
