@@ -96,6 +96,7 @@ public final class SosNotifier {
                 .build();
 
         manager.notify(NEXT_ID.getAndIncrement(), notification);
+        android.util.Log.i(SosManager.TAG, "caregiver notification submitted");
         return true;
     }
 }

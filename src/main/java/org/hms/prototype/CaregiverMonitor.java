@@ -1,10 +1,13 @@
 package org.hms.prototype;
 
+import android.util.Log;
+
 import com.google.firebase.Timestamp;
 import com.google.firebase.firestore.DocumentChange;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.MetadataChanges;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -110,7 +113,7 @@ public final class CaregiverMonitor {
 
         alertsRegistration = db.collection(FirestorePaths.ALERTS)
                 .whereEqualTo(FirestorePaths.F_USER_UID, userUid)
-                .addSnapshotListener((snapshot, error) -> {
+                .addSnapshotListener(MetadataChanges.INCLUDE, (snapshot, error) -> {
                     if (gen != generation) return;
                     if (error != null) {
                         listener.onAlertsError(
@@ -135,7 +138,16 @@ public final class CaregiverMonitor {
                     for (DocumentChange change : snapshot.getDocumentChanges()) {
                         if (change.getType() != DocumentChange.Type.ADDED) continue;
                         Alert alert = toAlert(change.getDocument());
-                        if (seenAlertIds.add(alert.id)) listener.onNewAlert(alert);
+                        if (seenAlertIds.add(alert.id)) {
+                            if (alert.time != null) {
+                                // The server timestamp and this phone's clock can differ.
+                                long age = System.currentTimeMillis() - alert.time.getTime();
+                                Log.i(SosManager.TAG, "caregiver received alert, server timestamp age " + age + " ms");
+                            } else {
+                                Log.i(SosManager.TAG, "caregiver received alert");
+                            }
+                            listener.onNewAlert(alert);
+                        }
                     }
                 });
     }

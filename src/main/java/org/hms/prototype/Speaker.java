@@ -15,6 +15,10 @@ public final class Speaker {
     private static TextToSpeech tts;
     private static boolean ready;
     private static String pending;
+    private static Runnable pendingStart;
+    private static int nextId;
+    private static String currentId;
+    private static Runnable currentStart;
     private static float rate = 1.0f;
 
     private Speaker() {}
@@ -36,29 +40,54 @@ public final class Speaker {
                     .build());
             tts.setSpeechRate(rate);
             tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
-                @Override public void onStart(String id) { VoiceControl.setSpeaking(true); }
-                @Override public void onDone(String id) { VoiceControl.setSpeaking(false); }
-                @Override public void onStop(String id, boolean interrupted) { VoiceControl.setSpeaking(false); }
-                @Override public void onError(String id) { VoiceControl.setSpeaking(false); }
+                @Override public void onStart(String id) { speechStarted(id); }
+                @Override public void onDone(String id) { speechEnded(id); }
+                @Override public void onStop(String id, boolean interrupted) { speechEnded(id); }
+                @Override public void onError(String id) { speechEnded(id); }
             });
             if (pending != null) {
-                say(pending);
+                say(pending, pendingStart);
                 pending = null;
+                pendingStart = null;
             }
         });
     }
 
     /** Cuts any sentence still playing and says this one. */
     public static void say(String text) {
-        if (!ready) {
-            pending = text;
-            return;
-        }
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "hms");
+        say(text, null);
     }
 
-    public static void stop() {
+    static synchronized void say(String text, Runnable onStart) {
+        if (!ready) {
+            pending = text;
+            pendingStart = onStart;
+            return;
+        }
+        currentId = "hms-" + ++nextId;
+        currentStart = onStart;
+        VoiceControl.setSpeaking(true);
+        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, currentId) == TextToSpeech.ERROR) {
+            speechEnded(currentId);
+        }
+    }
+
+    private static synchronized void speechStarted(String id) {
+        if (id.equals(currentId) && currentStart != null) currentStart.run();
+    }
+
+    private static synchronized void speechEnded(String id) {
+        if (id != null && id.equals(currentId)) {
+            currentId = null;
+            currentStart = null;
+            VoiceControl.setSpeaking(false);
+        }
+    }
+
+    public static synchronized void stop() {
         pending = null;
+        pendingStart = null;
+        speechEnded(currentId);
         if (ready) tts.stop();
     }
 
