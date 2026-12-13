@@ -23,6 +23,7 @@ import java.security.SecureRandom;
 import java.util.Locale;
 
 public class SignUpActivity extends Activity {
+    static final String ACCOUNT_CREATED = "org.hms.prototype.ACCOUNT_CREATED";
 
     private EditText nameInput;
     private EditText emailInput;
@@ -159,6 +160,7 @@ public class SignUpActivity extends Activity {
                                 LoginActivity.class
                         );
 
+                        intent.putExtra(ACCOUNT_CREATED, true);
                         startActivity(intent);
                         finish();
                     })
@@ -222,6 +224,7 @@ public class SignUpActivity extends Activity {
                             HomeActivity.class
                     );
 
+                    intent.putExtra(ACCOUNT_CREATED, true);
                     startActivity(intent);
                     finish();
                 })

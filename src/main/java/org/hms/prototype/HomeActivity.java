@@ -45,7 +45,10 @@ public final class HomeActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
         setContentView(scroll);
-        Speaker.say("Help Me See home. Choose a feature or turn on Voice control.");
+        boolean accountCreated = getIntent().getBooleanExtra(SignUpActivity.ACCOUNT_CREATED, false);
+        getIntent().removeExtra(SignUpActivity.ACCOUNT_CREATED);
+        Speaker.say((accountCreated ? "Account created. " : "")
+                + "Help Me See home. Choose a feature or turn on Voice control.");
     }
 
     private void addButton(LinearLayout list, String label, int color, Class<? extends Activity> screen) {

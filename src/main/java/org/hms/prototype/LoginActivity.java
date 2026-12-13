@@ -57,7 +57,10 @@ public final class LoginActivity extends Activity {
             setBusy(true);
             getUserRole(current.getUid());
         } else {
-            Speaker.say("Sign in. Enter your email and password, or choose Create account.");
+            boolean accountCreated = getIntent().getBooleanExtra(SignUpActivity.ACCOUNT_CREATED, false);
+            getIntent().removeExtra(SignUpActivity.ACCOUNT_CREATED);
+            Speaker.say((accountCreated ? "Caregiver account created. " : "")
+                    + "Sign in. Enter your email and password, or choose Create account.");
         }
     }
 
