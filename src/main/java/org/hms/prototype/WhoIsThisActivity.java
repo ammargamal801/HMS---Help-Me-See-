@@ -162,6 +162,8 @@ public final class WhoIsThisActivity extends ComponentActivity {
         }
     }
 
+    // Keep the MediaImage valid until the detector callback closes its ImageProxy.
+    @androidx.annotation.OptIn(markerClass = androidx.camera.core.ExperimentalGetImage.class)
     private void processImageProxy(ImageProxy imageProxy) {
         if (closing || imageProxy.getImage() == null) {
             imageProxy.close();
