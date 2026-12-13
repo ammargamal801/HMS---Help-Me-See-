@@ -47,6 +47,8 @@ public final class SosManager {
     private static final long WRITE_SLOW_MS = 15_000L;
 
     private static boolean busy; // main thread only
+    private static final String TAG = "HMS SOS";
+    private static long started;
 
     private SosManager() {}
 
@@ -68,6 +70,9 @@ public final class SosManager {
             return;
         }
         busy = true;
+        Speaker.say("Sending help request");
+        started = android.os.SystemClock.elapsedRealtime();
+        android.util.Log.i(TAG, "SOS pressed");
         getLocation(app, me.getUid(), callback);
     }
 
@@ -82,6 +87,7 @@ public final class SosManager {
         try {
             client.getCurrentLocation(request, new CancellationTokenSource().getToken())
                     .addOnSuccessListener(location -> {
+                        android.util.Log.i(TAG, "location after " + (android.os.SystemClock.elapsedRealtime() - started) + " ms");
                         if (location == null || !valid(location)) {
                             busy = false;
                             fail("Could not get your location. Turn on Location and try again.",
@@ -119,6 +125,7 @@ public final class SosManager {
 
         FirebaseFirestore.getInstance().collection(FirestorePaths.ALERTS).add(data)
                 .addOnSuccessListener(ref -> {
+                    android.util.Log.i(TAG, "saved after " + (android.os.SystemClock.elapsedRealtime() - started) + " ms");
                     finished[0] = true;
                     handler.removeCallbacks(slow);
                     busy = false;
@@ -126,6 +133,7 @@ public final class SosManager {
                     if (callback != null) callback.onSuccess();
                 })
                 .addOnFailureListener(error -> {
+                    android.util.Log.w(TAG, "save failed after " + (android.os.SystemClock.elapsedRealtime() - started) + " ms", error);
                     finished[0] = true;
                     handler.removeCallbacks(slow);
                     busy = false;
