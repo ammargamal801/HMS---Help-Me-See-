@@ -26,7 +26,7 @@ Baseline `0780843` on `main`, reviewed 13 December 2026. References point to bas
 | `AndroidManifest.xml:8`, `FaceStore.java:30`, `SosNotifier.java:55` | High | Make cleartext blocking explicit. Retain `allowBackup=false` and exclude face data from device transfer on supported Android versions. Hide caregiver alert detail on locked screens. Saved face names and embeddings are app-private and local. |
 | `ReadTextActivity.java:217`, `VoiceControl.java:161`, `FaceStore.java:107`, `SosManager.java:136` | High | OCR output, microphone transcripts, and raw exception messages can enter Logcat. Remove sensitive payloads and use error categories or fixed messages. |
 | `UserLocationSharer.java:146`, `VoiceControl.java:110`, `CaregiverActivity.java:369`, camera activities | Medium | Some permission prompts lack spoken rationale or denial feedback. Ask in the relevant feature and speak purpose and denial. |
-| `.gitignore:6`, history `e9a4984`, `84f0421` | High | Firebase config is ignored and was absent from the tracked config and signing-file path history checked. The original currency training notebook exposed a Roboflow credential (removed from current source in `84f0421`). Record redacted match locations from the history scan. Leave Git history intact. |
+| `.gitignore:6`, history `e9a4984`, `84f0421` | High | Firebase config is ignored and was absent from the tracked config and signing-file path history checked. The original currency training notebook exposed a Roboflow credential (removed from current source in `84f0421`). Saved execution output also retained the credential on baseline main. Clear the affected output and record redacted history locations. Leave Git history intact. |
 
 ## Bugs
 
@@ -52,3 +52,17 @@ Baseline `0780843` on `main`, reviewed 13 December 2026. References point to bas
 The owner reported about five seconds to perceived completion and one earlier trace with 39 ms for location and 537 ms to save. That trace does not establish TTS playback time, listener delivery, or a reproducible cause. Sender audio and receiver alert delivery require an instrumented run on two phones. Device logs should contain only stage names and durations.
 
 Platform references for the implementation are [CameraX torch controls](https://developer.android.com/media/camera/camerax/configuration), [TTS progress callbacks](https://developer.android.com/reference/android/speech/tts/UtteranceProgressListener), and [Firestore rule conditions](https://firebase.google.com/docs/firestore/security/rules-conditions).
+
+### Redacted history findings
+
+- High severity. The currency training notebook introduced a Roboflow credential in `e9a4984`, source cell 26 (blob `c48646af0ebf`, line 570). Saved output in cell 23 also contained the same credential. Commit `84f0421` replaced the source literal with a Colab secret lookup, with two copies in saved output still present in blob `49c7bb0d5f73` at line 450 on baseline main. The polish branch clears only that output block. Treat the historical credential as exposed and revoke it in Roboflow.
+- The history scan matched 54 distinct email strings in the ONNX Runtime third-party notices, including at lines 161, 176, 1737–1778, 1824, 3276, 4041, 4276, and 6005 in the original revision. The notices were retained. Git metadata contains 11 distinct author or committer email strings. This report omits the values.
+- The pattern scan covered 169 historical text blobs in Java, XML, notebooks, configuration, and documentation. It detected no phone-number candidates. Tracked path history was also checked for Firebase config, common key containers, and environment files. Pattern-based scanning has gaps, including unrecognized credential formats and values embedded in binary files.
+
+### Firestore and Android privacy notes
+
+The rules keep the existing document paths. A caregiver can read a profile and its location or alerts only through an active relationship written by the monitored user. Profile role and code are immutable after creation, and a user account and its unique code are created atomically. The caregiver's link list requires a collection-group single-field index on `caregivers.caregiverUid`. Existing alert readers use an equality filter on `alerts.userUid`. Every SOS alert write requires the signed-in user's own UID, valid coordinate ranges, and a server timestamp. Alert updates and deletions are denied to clients.
+
+The six-digit pairing code continues to serve as a request-routing code. Valid codes can be inferred from request success. Requests alone grant no read access. Existing Firestore records should be checked in staging before deployment. A caregiver can receive the full user profile when requesting a paired user's name because the profile fields share one Firestore document.
+
+Android backup remains disabled because face embeddings and names are stored locally in app-private files. Android 12 and newer also receive explicit face database exclusions for cloud backup and device transfer. The main manifest opts out of cleartext connections and only the launcher activity is exported. Notifications carry a private lock-screen visibility setting.
