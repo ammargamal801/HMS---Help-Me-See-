@@ -37,17 +37,17 @@ dependencies {
 
     // CameraX
     def camerax_version = "1.5.2"
-       implementation "androidx.camera:camera-core:$camerax_version"
+
+    implementation "androidx.camera:camera-core:$camerax_version"
     implementation "androidx.camera:camera-camera2:$camerax_version"
     implementation "androidx.camera:camera-lifecycle:$camerax_version"
     implementation "androidx.camera:camera-view:$camerax_version"
 
-    // ML Kit Face Detectionol
-
-// Google ML Kit Text Recognition v2 (Latin - Bundled for offline use)
-    implementation "com.google.mlkit:text-recognition:16.0.1"
-
+    // ML Kit Face Detection (Bundled Model)
     implementation 'com.google.mlkit:face-detection:16.1.7'
+
+    // ML Kit Text Recognition v2 (Latin, bundled = works offline)
+    implementation "com.google.mlkit:text-recognition:16.0.1"
 
     // CameraX 1.5 needs this at compile time (ListenableFuture / CallbackToFutureAdapter)
     implementation 'androidx.concurrent:concurrent-futures:1.2.0'

@@ -37,7 +37,7 @@ public final class HomeActivity extends Activity {
         addActionButton(list, "Voice control", BLUE, () -> VoiceControl.toggle(this));
         addButton(list, "Around me", BLUE, MainActivity.class);
         addButton(list, "Find my item", BLUE, FindItemActivity.class);
-        addButton(list, "Read text", BLUE, null);
+        addButton(list, "Read text", BLUE, ReadTextActivity.class);
         addButton(list, "Money", BLUE, MoneyActivity.class);
         addButton(list, "Faces", BLUE, FacesActivity.class);
         addButton(list, "Settings", BLUE, SettingsActivity.class);
