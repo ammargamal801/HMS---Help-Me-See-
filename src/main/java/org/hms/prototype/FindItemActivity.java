@@ -55,6 +55,7 @@ public final class FindItemActivity extends Activity {
     private TextView resultHeading;
     private TextView timingText;
     private Button repeatButton;
+    private Button flashButton;
     private FrameLayout cameraFrame;
     private SurfaceView livePreview;
     private BoxOverlay boxOverlay;
@@ -190,6 +191,14 @@ public final class FindItemActivity extends Activity {
         changeBtn.setOnClickListener(v -> returnToList());
         cameraSection.addView(changeBtn, new LinearLayout.LayoutParams(-1, -2));
 
+        flashButton = UiKit.button(this, "Flash on", UiKit.GREY);
+        flashButton.setVisibility(View.GONE);
+        flashButton.setOnClickListener(view -> {
+            UiKit.feedback(view);
+            if (cameraFeed != null) cameraFeed.toggleFlash();
+        });
+        cameraSection.addView(flashButton, UiKit.params(this, 8));
+
         root.addView(cameraSection, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
@@ -258,6 +267,22 @@ public final class FindItemActivity extends Activity {
             }
 
             @Override
+            public void onFlashState(boolean available, boolean on, boolean announce) {
+                runOnUiThread(() -> {
+                    if (listener != this) return;
+                    CameraButtons.showFlash(flashButton, available, on);
+                    if (announce) Speaker.say(on ? "Flash on" : "Flash off");
+                });
+            }
+
+            @Override
+            public void onFlashError() {
+                runOnUiThread(() -> {
+                    if (listener == this) Speaker.say("Could not change the flash");
+                });
+            }
+
+            @Override
             public void onDetection(YoloDetector.Detection detection) {
                 runOnUiThread(() -> {
                     if (listener == this) handleTargetDetection(detection);
@@ -320,6 +345,7 @@ public final class FindItemActivity extends Activity {
     }
 
     private void stopSearch() {
+        CameraButtons.showFlash(flashButton, false, false);
         searching = false;
         listener = null;
         currentDetection = null;
@@ -391,7 +417,7 @@ public final class FindItemActivity extends Activity {
         button.setAllCaps(false);
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         button.setTextColor(textColor);
-        button.setMinHeight(dp(64));
+        button.setMinHeight(dp(72));
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(bgColor);
         shape.setCornerRadius(dp(14));

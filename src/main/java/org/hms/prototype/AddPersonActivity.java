@@ -49,6 +49,7 @@ public final class AddPersonActivity extends ComponentActivity {
     private EditText nameInput;
     private TextView statusText;
     private Button captureButton;
+    private Button switchCameraButton;
 
     private LifecycleCameraController cameraController;
     private FaceDetector faceDetector;
@@ -137,6 +138,10 @@ public final class AddPersonActivity extends ComponentActivity {
                 new LinearLayout.LayoutParams(-1, -2);
         buttonParams.topMargin = dp(12);
         layout.addView(captureButton, buttonParams);
+        switchCameraButton = UiKit.button(this, "Switch camera", UiKit.GREY);
+        switchCameraButton.setVisibility(View.GONE);
+        layout.addView(switchCameraButton, UiKit.params(this, 8));
+        cameraPreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
 
         captureButton.setOnClickListener(view -> onCaptureButtonClicked());
 
@@ -224,12 +229,15 @@ public final class AddPersonActivity extends ComponentActivity {
             cameraController.setCameraSelector(CameraSelector.DEFAULT_BACK_CAMERA);
             cameraPreview.setController(cameraController);
             cameraController.bindToLifecycle(this);
+            CameraButtons.connect(this, cameraPreview, cameraController, null,
+                    switchCameraButton, () -> !isCapturing);
             cameraController.setImageAnalysisAnalyzer(
                     cameraExecutor,
                     this::processImageProxy
             );
         } catch (RuntimeException exception) {
-            statusText.setText("Unable to start camera: " + exception.getMessage());
+            statusText.setText("Unable to start camera");
+            Speaker.say("Unable to start camera");
         }
     }
 

@@ -49,6 +49,7 @@ public final class ReadTextActivity extends ComponentActivity {
     private Button readButton;
     private Button repeatButton;
     private Button stopButton;
+    private Button flashButton;
 
     private LifecycleCameraController cameraController;
     private ExecutorService workerExecutor;
@@ -70,11 +71,15 @@ public final class ReadTextActivity extends ComponentActivity {
         readButton = findViewById(R.id.btnReadText);
         repeatButton = findViewById(R.id.btnRepeatText);
         stopButton = findViewById(R.id.btnStopSpeech);
+        flashButton = findViewById(R.id.btnCameraFlash);
 
         workerExecutor = Executors.newSingleThreadExecutor();
         textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
 
-        readButton.setOnClickListener(view -> onReadClicked());
+        readButton.setOnClickListener(view -> {
+            UiKit.feedback(view);
+            onReadClicked();
+        });
         repeatButton.setOnClickListener(view -> onRepeatClicked());
         stopButton.setOnClickListener(view -> onStopClicked());
 
@@ -97,6 +102,7 @@ public final class ReadTextActivity extends ComponentActivity {
             cameraController.setCameraSelector(CameraSelector.DEFAULT_BACK_CAMERA);
             previewView.setController(cameraController);
             cameraController.bindToLifecycle(this);
+            CameraButtons.connect(this, previewView, cameraController, flashButton, null, null);
             cameraReady = true;
             resultText.setText("Point camera at text and tap Read");
         } catch (RuntimeException exception) {

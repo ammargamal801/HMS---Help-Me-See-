@@ -104,4 +104,16 @@
             android:textStyle="bold" />
     </LinearLayout>
 
+    <Button
+        android:id="@+id/btnCameraFlash"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/money_btn_secondary"
+        android:minHeight="72dp"
+        android:text="Flash on"
+        android:textAllCaps="false"
+        android:textColor="#122044"
+        android:textSize="18sp"
+        android:visibility="gone" />
 </LinearLayout>

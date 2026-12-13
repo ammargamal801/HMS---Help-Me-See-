@@ -42,6 +42,8 @@ public final class WhoIsThisActivity extends ComponentActivity {
 
     private PreviewView cameraPreview;
     private TextView result;
+    private Button flashButton;
+    private Button switchCameraButton;
     private LifecycleCameraController cameraController;
 
     private FaceDetector faceDetector;
@@ -116,7 +118,17 @@ public final class WhoIsThisActivity extends ComponentActivity {
             Speaker.say("Checking");
         });
 
-        setContentView(layout);
+        flashButton = UiKit.button(this, "Flash on", UiKit.GREY);
+        flashButton.setVisibility(android.view.View.GONE);
+        layout.addView(flashButton, UiKit.params(this, 8));
+        switchCameraButton = UiKit.button(this, "Switch camera", UiKit.GREY);
+        switchCameraButton.setVisibility(android.view.View.GONE);
+        layout.addView(switchCameraButton, UiKit.params(this, 8));
+        cameraPreview.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(layout);
+        setContentView(scroll);
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) {
@@ -135,13 +147,16 @@ public final class WhoIsThisActivity extends ComponentActivity {
             cameraController.setCameraSelector(CameraSelector.DEFAULT_BACK_CAMERA);
             cameraPreview.setController(cameraController);
             cameraController.bindToLifecycle(this);
+            CameraButtons.connect(this, cameraPreview, cameraController, flashButton,
+                    switchCameraButton, () -> true);
             cameraController.setImageAnalysisAnalyzer(
                     cameraExecutor,
                     this::processImageProxy
             );
             result.setText("Camera started. Scanning for faces...");
         } catch (RuntimeException exception) {
-            result.setText("Unable to start camera: " + exception.getMessage());
+            result.setText("Unable to start camera");
+            Speaker.say("Unable to start camera");
         }
     }
 

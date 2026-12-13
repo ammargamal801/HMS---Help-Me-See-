@@ -58,6 +58,7 @@ public final class MainActivity extends Activity {
     private TextView lastLabel;
     private Button toggle;
     private Button replay;
+    private Button flashButton;
     private Preview preview;
     private FrameLayout cameraFrame;
     private SurfaceView livePreview;
@@ -175,11 +176,11 @@ public final class MainActivity extends Activity {
 
         View dockRule = new View(this);
         dockRule.setBackgroundColor(0xffc0cbe2);
-        root.addView(dockRule, new LinearLayout.LayoutParams(-1, dp(1)));
+        body.addView(dockRule, new LinearLayout.LayoutParams(-1, dp(1)));
         LinearLayout dock = column();
         dock.setPadding(dp(20), dp(19), dp(20), dp(18));
         dock.setBackgroundColor(PANEL);
-        root.addView(dock, new LinearLayout.LayoutParams(-1, -2));
+        body.addView(dock, new LinearLayout.LayoutParams(-1, -2));
 
         toggle = control(true);
         toggle.setId(R.id.description_toggle);
@@ -193,6 +194,14 @@ public final class MainActivity extends Activity {
         replay.setAccessibilityTraversalAfter(R.id.description_toggle);
         replay.setOnClickListener(view -> speakResult(150));
         add(dock, replay, -1, 10);
+
+        flashButton = UiKit.button(this, "Flash on", UiKit.GREY);
+        flashButton.setVisibility(View.GONE);
+        flashButton.setOnClickListener(view -> {
+            UiKit.feedback(view);
+            if (cameraFeed != null) cameraFeed.toggleFlash();
+        });
+        add(dock, flashButton, -1, 10);
     }
 
     private void toggleDescription() {
@@ -248,6 +257,22 @@ public final class MainActivity extends Activity {
                     livePreview.getHolder().setFixedSize(size.getWidth(), size.getHeight());
                     fitPreview();
                     attachPreviewWhenReady();
+                });
+            }
+
+            @Override
+            public void onFlashState(boolean available, boolean on, boolean announce) {
+                runOnUiThread(() -> {
+                    if (listener != this) return;
+                    CameraButtons.showFlash(flashButton, available, on);
+                    if (announce) Speaker.say(on ? "Flash on" : "Flash off");
+                });
+            }
+
+            @Override
+            public void onFlashError() {
+                runOnUiThread(() -> {
+                    if (listener == this) Speaker.say("Could not change the flash");
                 });
             }
 
@@ -310,6 +335,7 @@ public final class MainActivity extends Activity {
 
     private void stopDescription() {
         describing = false;
+        CameraButtons.showFlash(flashButton, false, false);
         listener = null;
         currentDetection = null;
         if (cameraFeed != null) {
@@ -374,6 +400,7 @@ public final class MainActivity extends Activity {
         toggle.setText(english(describing ? "Stop describing" : "Start describing"));
         addIcon(toggle, describing ? "stop" : "camera", Color.WHITE, 24);
         renderResult();
+        VoiceControl.commandsChanged();
         cameraFrame.setBackgroundColor(describing ? INK : PAPER);
         livePreview.setVisibility(describing ? View.VISIBLE : View.INVISIBLE);
         preview.invalidate();
@@ -387,7 +414,11 @@ public final class MainActivity extends Activity {
         instruction.setText(english(describing ? "Looking for objects..."
                 : cameraMessage != null ? cameraMessage : "Aim the camera at an object to hear what it is."));
         instruction.setVisibility(hasResult ? View.GONE : View.VISIBLE);
-        replay.setVisibility(hasResult ? View.VISIBLE : View.INVISIBLE);
+        int visibility = hasResult ? View.VISIBLE : View.GONE;
+        if (replay.getVisibility() != visibility) {
+            replay.setVisibility(visibility);
+            VoiceControl.commandsChanged();
+        }
     }
 
     private List<String> loadCategories() {
@@ -473,7 +504,7 @@ public final class MainActivity extends Activity {
         configureText(view, 18, 700, primary ? Color.WHITE : INK);
         view.setAllCaps(false);
         view.setGravity(Gravity.CENTER);
-        view.setMinHeight(dp(64));
+        view.setMinHeight(dp(72));
         view.setPaddingRelative(dp(18), dp(8), dp(18), dp(8));
         view.setCompoundDrawablePadding(dp(8));
         view.setBackground(new RippleDrawable(

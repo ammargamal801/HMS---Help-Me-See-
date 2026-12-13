@@ -101,6 +101,13 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         });
     }
 
+    static void commandsChanged() {
+        VoiceControl voice = instance;
+        if (voice == null || !voice.on) return;
+        voice.main.removeCallbacks(voice.refresh);
+        voice.main.postDelayed(voice.refresh, 300);
+    }
+
     private void pause(boolean paused) {
         if (service != null) service.setPause(paused);
     }
@@ -158,7 +165,6 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
         catch (JSONException e) { return; }
         text = text.replace("[unk]", "").trim();
         if (text.isEmpty()) return;   // noise or unknown words: stay quiet
-        Log.i(TAG, "heard: " + text);
         restartIdleTimer();
         run(text);
     }
@@ -171,7 +177,7 @@ final class VoiceControl implements RecognitionListener, Application.ActivityLif
             if (now - helpAskedAt < HELP_CONFIRM_MS) { helpAskedAt = 0; SosManager.sendSos(a, null); }
             else { helpAskedAt = now; Speaker.say("Say help again to send S O S"); }
         } else if (clickButton(a, text)) {
-            // pressed a button on this screen
+            commandsChanged();
         } else if (text.equals("stop") || text.equals("close")) {
             turnOff("Voice control off");
         } else if (text.contains("home")) {
