@@ -53,7 +53,8 @@ public final class AddPersonActivity extends ComponentActivity {
 
     private LifecycleCameraController cameraController;
     private FaceDetector faceDetector;
-    private FaceEmbedder faceEmbedder;
+    private volatile FaceEmbedder faceEmbedder;
+    private volatile boolean closing;
     private FaceStore faceStore;
     private ExecutorService cameraExecutor;
 
@@ -74,7 +75,6 @@ public final class AddPersonActivity extends ComponentActivity {
 
         faceStore = new FaceStore(this);
         faceDetector = FaceCropper.createDetector();
-        faceEmbedder = new FaceEmbedder(getAssets());
         cameraExecutor = Executors.newSingleThreadExecutor();
 
         LinearLayout layout = new LinearLayout(this);
@@ -123,7 +123,7 @@ public final class AddPersonActivity extends ComponentActivity {
         layout.addView(cameraPreview, previewParams);
 
         statusText = new TextView(this);
-        statusText.setText(initialStatusMessage());
+        statusText.setText("Loading face model...");
         statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         statusText.setTextColor(0xff122044);
         statusText.setGravity(Gravity.CENTER);
@@ -149,6 +149,16 @@ public final class AddPersonActivity extends ComponentActivity {
         scroll.addView(layout);
         setContentView(scroll);
         Speaker.say("Add person. Enter a name, then choose Start capturing.");
+        cameraExecutor.execute(() -> {
+            faceEmbedder = new FaceEmbedder(getApplicationContext().getAssets());
+            String status = initialStatusMessage();
+            runOnUiThread(() -> {
+                if (!closing && "Loading face model...".contentEquals(statusText.getText())) {
+                    statusText.setText(status);
+                    if (!faceEmbedder.isModelAvailable()) Speaker.say(status);
+                }
+            });
+        });
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) {
@@ -165,7 +175,7 @@ public final class AddPersonActivity extends ComponentActivity {
     private String initialStatusMessage() {
         int count = faceStore.getSavedCount();
         if (!faceEmbedder.isModelAvailable()) {
-            return "Waiting for MobileFaceNet model (" + FaceEmbedder.MODEL_ASSET_NAME + ").";
+            return "Face model unavailable.";
         }
         return count == 0
                 ? "Ready to register a person."
@@ -187,6 +197,10 @@ public final class AddPersonActivity extends ComponentActivity {
             return;
         }
 
+        if (faceEmbedder == null) {
+            Speaker.say("Loading the face model. Try again shortly.");
+            return;
+        }
         if (!faceEmbedder.isModelAvailable()) {
             statusText.setText(
                     "Model " + FaceEmbedder.MODEL_ASSET_NAME + " is missing in assets."
@@ -244,7 +258,7 @@ public final class AddPersonActivity extends ComponentActivity {
     }
 
     private void processImageProxy(ImageProxy imageProxy) {
-        if (!isCapturing || imageProxy.getImage() == null) {
+        if (closing || !isCapturing || imageProxy.getImage() == null) {
             imageProxy.close();
             return;
         }
@@ -261,22 +275,12 @@ public final class AddPersonActivity extends ComponentActivity {
                     imageProxy.getImageInfo().getRotationDegrees()
             );
 
-            faceDetector.process(inputImage)
-                    .addOnSuccessListener(cameraExecutor, faces -> {
-                        try {
-                            handleDetectedFaces(imageProxy, faces);
-                        } finally {
-                            imageProxy.close();
-                        }
-                    })
-                    .addOnFailureListener(cameraExecutor, exception -> {
-                        imageProxy.close();
-                        postStatus("Face detection failed: " + exception.getMessage());
-                    })
-                    .addOnCanceledListener(cameraExecutor, imageProxy::close);
-        } catch (Exception exception) {
+            FaceCropper.detect(faceDetector, inputImage, imageProxy, cameraExecutor,
+                    () -> closing, faces -> handleDetectedFaces(imageProxy, faces),
+                    () -> postStatus("Could not detect a face. Try again."));
+        } catch (RuntimeException exception) {
             imageProxy.close();
-            postStatus("Image processing error: " + exception.getMessage());
+            postStatus("Could not detect a face. Try again.");
         }
     }
 
@@ -353,7 +357,11 @@ public final class AddPersonActivity extends ComponentActivity {
                 });
             }
         } catch (Exception exception) {
-            postStatus("Error saving face: " + exception.getMessage());
+            runOnUiThread(() -> {
+                if (closing || !isCapturing) return;
+                stopCapturing("Could not save the face. Try capturing again.");
+                Speaker.say("Could not save the face. Try capturing again.");
+            });
         } finally {
             if (cropped != null && !cropped.isRecycled()) {
                 cropped.recycle();
@@ -368,6 +376,7 @@ public final class AddPersonActivity extends ComponentActivity {
         runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) {
                 statusText.setText(message);
+                Speaker.say(message);
             }
         });
     }
@@ -391,22 +400,23 @@ public final class AddPersonActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        closing = true;
         isCapturing = false;
         if (cameraController != null) {
             cameraController.clearImageAnalysisAnalyzer();
             cameraController.unbind();
         }
         if (cameraExecutor != null) {
+            cameraExecutor.execute(() -> {
+                if (faceDetector != null) faceDetector.close();
+                if (faceEmbedder != null) {
+                    try {
+                        faceEmbedder.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
             cameraExecutor.shutdown();
-        }
-        if (faceDetector != null) {
-            faceDetector.close();
-        }
-        if (faceEmbedder != null) {
-            try {
-                faceEmbedder.close();
-            } catch (Exception ignored) {
-            }
         }
         Speaker.stop();
         super.onDestroy();
