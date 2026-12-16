@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hms_money">Money</string>
+    <string name="hms_read_text">Read text</string>
+    <string name="hms_money_instruction">Point the camera at an Egyptian banknote.</string>
+    <string name="hms_read_instruction">Point the camera at text and choose Read.</string>
+    <string name="hms_money_loading">Loading money model…</string>
+    <string name="hms_check_money">Check money</string>
+    <string name="hms_repeat_result">Repeat result</string>
+    <string name="hms_read">Read</string>
+    <string name="hms_repeat_text">Repeat text</string>
+    <string name="hms_stop_reading">Stop reading</string>
+    <string name="hms_flash_on">Flash on</string>
+</resources>

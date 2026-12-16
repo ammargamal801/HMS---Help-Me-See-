@@ -1,0 +1,127 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function codePath(code) {
+      return /databases/$(database)/documents/linkCodes/$(code);
+    }
+
+    function hasRole(uid, role) {
+      return exists(userPath(uid)) && get(userPath(uid)).data.role == role;
+    }
+
+    function isPaired(uid) {
+      let link = /databases/$(database)/documents/users/$(uid)/caregivers/$(request.auth.uid);
+      return exists(link) && get(link).data.status == 'active'
+          && get(link).data.caregiverUid == request.auth.uid;
+    }
+
+    function mayReadUser(uid) {
+      return signedIn() && (owner(uid) || isPaired(uid));
+    }
+
+    function validCode(code) {
+      return code is string && code.matches('^[0-9]{6}$');
+    }
+
+    function validName(name) {
+      return name is string && name.size() > 0;
+    }
+
+    function myCode(code) {
+      return signedIn()
+          && get(userPath(request.auth.uid)).data.role == 'user'
+          && get(userPath(request.auth.uid)).data.linkCode == code;
+    }
+
+    function coordinates(data) {
+      return data.lat is number && data.lat >= -90 && data.lat <= 90
+          && data.lng is number && data.lng >= -180 && data.lng <= 180
+          && data.time == request.time;
+    }
+
+    match /users/{uid} {
+      allow get: if mayReadUser(uid);
+
+      allow create: if owner(uid) && validName(request.resource.data.name) && (
+          (request.resource.data.keys().hasOnly(['name', 'role'])
+            && request.resource.data.role == 'caregiver')
+          || (request.resource.data.keys().hasOnly(['name', 'role', 'linkCode'])
+            && request.resource.data.role == 'user'
+            && validCode(request.resource.data.linkCode)
+            && getAfter(codePath(request.resource.data.linkCode)).data.userUid == uid));
+
+      allow update: if owner(uid) && validName(request.resource.data.name)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);
+
+      match /caregivers/{caregiverUid} {
+        allow read: if owner(uid);
+        allow create, update: if owner(uid) && hasRole(uid, 'user')
+            && hasRole(caregiverUid, 'caregiver')
+            && request.resource.data.keys().hasOnly(['caregiverUid', 'linkedAt', 'status'])
+            && request.resource.data.caregiverUid == caregiverUid
+            && request.resource.data.status == 'active'
+            && request.resource.data.linkedAt == request.time;
+        allow delete: if owner(uid);
+      }
+    }
+
+    // Matches PairingRepository's collection-group query by authenticated caregiver UID.
+    match /{parent=**}/caregivers/{caregiverUid} {
+      allow list: if signedIn() && resource.data.caregiverUid == request.auth.uid;
+    }
+
+    match /linkCodes/{code} {
+      allow create: if signedIn() && validCode(code)
+          && request.resource.data.keys().hasOnly(['userUid'])
+          && request.resource.data.userUid == request.auth.uid
+          && getAfter(userPath(request.auth.uid)).data.role == 'user'
+          && getAfter(userPath(request.auth.uid)).data.linkCode == code;
+    }
+
+    match /pairingRequests/{requestId} {
+      allow read: if signedIn() && (resource.data.caregiverUid == request.auth.uid
+          || (resource.data.status == 'pending' && myCode(resource.data.linkCode)));
+
+      allow create: if signedIn() && hasRole(request.auth.uid, 'caregiver')
+          && request.resource.data.keys().hasOnly(['caregiverUid', 'linkCode', 'status', 'createdAt'])
+          && request.resource.data.caregiverUid == request.auth.uid
+          && validCode(request.resource.data.linkCode)
+          && exists(codePath(request.resource.data.linkCode))
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time;
+
+      allow update: if resource.data.status == 'pending' && myCode(resource.data.linkCode)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status in ['approved', 'rejected'];
+      allow delete: if signedIn() && resource.data.caregiverUid == request.auth.uid
+          && resource.data.status == 'pending';
+    }
+
+    match /locations/{uid} {
+      allow get: if mayReadUser(uid);
+      allow create, update: if owner(uid) && hasRole(uid, 'user')
+          && request.resource.data.keys().hasOnly(['lat', 'lng', 'time'])
+          && coordinates(request.resource.data);
+    }
+
+    match /alerts/{alertId} {
+      allow read: if mayReadUser(resource.data.userUid);
+      allow create: if owner(request.resource.data.userUid)
+          && hasRole(request.auth.uid, 'user')
+          && request.resource.data.keys().hasOnly(['userUid', 'lat', 'lng', 'time'])
+          && coordinates(request.resource.data);
+    }
+  }
+}

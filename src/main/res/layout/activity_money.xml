@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F5F7FB"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/moneyTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:text="@string/hms_money"
+            android:textColor="#122044"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/moneyInstruction"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/hms_money_instruction"
+            android:textColor="#334463"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/btnCheckMoney"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/money_btn_primary"
+            android:minHeight="84dp"
+            android:text="@string/hms_check_money"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/moneyResultText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:accessibilityLiveRegion="polite"
+            android:background="@drawable/money_result_card"
+            android:padding="14dp"
+            android:text="@string/hms_money_loading"
+            android:textColor="#122044"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnRepeatMoney"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/money_btn_secondary"
+            android:minHeight="72dp"
+            android:text="@string/hms_repeat_result"
+            android:textAllCaps="false"
+            android:textColor="#122044"
+            android:textSize="20sp" />
+
+        <Button
+            android:id="@+id/btnCameraFlash"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/money_btn_secondary"
+            android:minHeight="72dp"
+            android:text="@string/hms_flash_on"
+            android:textAllCaps="false"
+            android:textColor="#122044"
+            android:textSize="20sp"
+            android:visibility="gone" />
+
+        <androidx.camera.view.PreviewView
+            android:id="@+id/moneyPreview"
+            android:layout_width="match_parent"
+            android:layout_height="208dp"
+            android:layout_marginTop="12dp"
+            android:importantForAccessibility="noHideDescendants" />
+
+        <TextView
+            android:id="@+id/moneyMetricsText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:importantForAccessibility="no"
+            android:textColor="#334463"
+            android:textSize="14sp" />
+    </LinearLayout>
+</ScrollView>
