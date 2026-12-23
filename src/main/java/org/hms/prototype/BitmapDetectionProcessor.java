@@ -10,16 +10,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/** Runs externally received bitmaps through the shared YoloDetector, one at a time. */
+/** Runs external bitmaps through the shared YoloDetector, one at a time, with no queue. */
 final class BitmapDetectionProcessor {
-    /** Both methods run on the UI thread, and only for the session that is still active. */
+    /** Runs on the UI thread, and only for the session that is still active. */
     interface Callback {
-        void onDetection(YoloDetector.Detection detection);
+        /** The callback now owns the frame (for the preview); nothing here touches it again. */
+        void onDetection(YoloDetector.Detection detection, FrameTiming timing, Bitmap frame);
         void onError(Throwable error);
     }
 
     private static final String TAG = "HMS frames";
-    private static final long MIN_INTERVAL_MS = 280; // same pace as CameraFeed
 
     private final Future<YoloDetector> detector;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -29,7 +29,6 @@ final class BitmapDetectionProcessor {
     private Session current;
     private boolean busy;
     private boolean released;
-    private long nextFrame;
 
     BitmapDetectionProcessor(Future<YoloDetector> detector) {
         this.detector = detector;
@@ -39,7 +38,6 @@ final class BitmapDetectionProcessor {
     synchronized FrameSink start(Callback callback) {
         if (released) throw new IllegalStateException("Processor already shut down");
         current = new Session(callback);
-        nextFrame = 0;
         return current;
     }
 
@@ -59,50 +57,29 @@ final class BitmapDetectionProcessor {
         return current == session;
     }
 
-    private synchronized void finishFrame() {
-        busy = false;
-    }
-
-    private boolean submit(Session session, Bitmap bitmap) {
-        synchronized (this) {
-            long now = SystemClock.elapsedRealtime();
-            if (current != session || busy || now < nextFrame) return false;
-            if (bitmap == null || bitmap.isRecycled()) return false;
-            busy = true;
-            nextFrame = now + MIN_INTERVAL_MS;
-        }
-        Bitmap copy = null;
-        boolean queued = false;
-        try {
-            // A private ARGB_8888 copy: the caller may reuse or recycle its bitmap after we return.
-            copy = bitmap.copy(Bitmap.Config.ARGB_8888, false);
-            if (copy == null) return false;
-            Bitmap frame = copy;
-            synchronized (this) {
-                if (current != session) return false;
-                worker.execute(() -> analyze(session, frame));
-                queued = true;
-            }
-            return true;
-        } catch (RuntimeException | OutOfMemoryError error) {
-            Log.w(TAG, "Frame dropped", error);
+    private synchronized boolean submit(Session session, Bitmap bitmap, FrameTiming timing) {
+        if (bitmap == null || bitmap.isRecycled()) return false;
+        if (current != session || busy) {
+            bitmap.recycle();
             return false;
-        } finally {
-            if (!queued) {
-                if (copy != null) copy.recycle();
-                finishFrame();
-            }
         }
+        busy = true;
+        worker.execute(() -> analyze(session, bitmap, timing));
+        return true;
     }
 
-    private void analyze(Session session, Bitmap frame) {
+    private void analyze(Session session, Bitmap frame, FrameTiming timing) {
+        boolean handedOver = false;
         try {
             if (!isCurrent(session)) return;
             YoloDetector model = detector.get();
             if (!isCurrent(session)) return;
+            timing.inferenceStart = SystemClock.elapsedRealtime();
             YoloDetector.Detection detection = model.detect(frame);
-            main.post(() -> {
-                if (isCurrent(session)) session.callback.onDetection(detection);
+            timing.inferenceDone = SystemClock.elapsedRealtime();
+            handedOver = main.post(() -> {
+                if (isCurrent(session)) session.callback.onDetection(detection, timing, frame);
+                else frame.recycle(); // stale: nobody else has seen it
             });
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
@@ -112,8 +89,10 @@ final class BitmapDetectionProcessor {
                 if (isCurrent(session)) session.callback.onError(error);
             });
         } finally {
-            frame.recycle();
-            finishFrame();
+            if (!handedOver) frame.recycle();
+            synchronized (this) {
+                busy = false;
+            }
         }
     }
 
@@ -125,8 +104,15 @@ final class BitmapDetectionProcessor {
         }
 
         @Override
-        public boolean onImageReceived(Bitmap bitmap) {
-            return submit(this, bitmap);
+        public boolean isReady() {
+            synchronized (BitmapDetectionProcessor.this) {
+                return current == this && !busy;
+            }
+        }
+
+        @Override
+        public boolean onImageReceived(Bitmap bitmap, FrameTiming timing) {
+            return submit(this, bitmap, timing);
         }
     }
 }

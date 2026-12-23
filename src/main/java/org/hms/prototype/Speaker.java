@@ -72,6 +72,22 @@ public final class Speaker {
         }
     }
 
+    /** Says an Arabic sentence with the same engine; English if no Arabic voice is installed. */
+    static synchronized void sayArabic(String arabic, String englishFallback) {
+        if (!ready) {
+            say(englishFallback);
+            return;
+        }
+        boolean available = tts.setLanguage(new Locale("ar")) >= TextToSpeech.LANG_AVAILABLE;
+        if (!available) {
+            Log.w("HMS Speaker", "Arabic voice is not installed");
+            tts.setLanguage(Locale.US);
+        }
+        say(available ? arabic : englishFallback);
+        // The queued sentence keeps its voice; everything after it is English again.
+        if (available) tts.setLanguage(Locale.US);
+    }
+
     private static synchronized void speechStarted(String id) {
         if (id.equals(currentId) && currentStart != null) currentStart.run();
     }

@@ -2,8 +2,10 @@ package org.hms.prototype;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -27,6 +29,7 @@ import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -74,6 +77,18 @@ public final class MainActivity extends Activity {
     private ImageSource imageSource;  // selected source; null = phone camera
     private ImageSource activeSource; // external source that is running now
     private FrameSink activeSink;
+    private static final String STATE_DEVICE = "device_camera";
+    private Button sourceButton;
+    private TextView deviceText;
+    private AlertDialog addressDialog;
+    private DeviceStatus latestStatus;     // newest valid reading while the device is running
+    private boolean statusUnavailable;
+    private String deviceMessage;
+    private FrameTiming currentTiming;     // set only while a device result is being handled
+    private long candidateSince;
+    private Bitmap deviceFrame;            // newest analyzed device image, drawn by Preview
+    private long lastRequestToSpeechMs;    // 0 until a device result has been spoken
+    private final LatencyStats latency = new LatencyStats();
     private final ExecutorService modelWorker = Executors.newSingleThreadExecutor();
     private Future<YoloDetector> model;
     private List<String> categories;
@@ -97,6 +112,7 @@ public final class MainActivity extends Activity {
         frameProcessor = new BitmapDetectionProcessor(model);
         font = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL);
         buildLayout();
+        if (savedState != null && savedState.getBoolean(STATE_DEVICE)) imageSource = createDeviceSource();
         renderState();
         Speaker.say("Around me. Choose Start describing and point the camera at an object.");
     }
@@ -142,6 +158,9 @@ public final class MainActivity extends Activity {
         status.setCompoundDrawablePadding(dp(8));
         add(body, status, -2, 16);
 
+        deviceText = label("", 14, 450, MUTED);
+        add(body, deviceText, -1, 8);
+
         lastLabel = label("Last result", 14, 650, 0xff31477a);
         lastLabel.setCompoundDrawablePadding(dp(8));
         addIcon(lastLabel, "sound", 0xff31477a, 18);
@@ -174,7 +193,7 @@ public final class MainActivity extends Activity {
         });
         cameraFrame.addView(livePreview, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         cameraFrame.addOnLayoutChangeListener((view, left, top, right, bottom,
-                                               oldLeft, oldTop, oldRight, oldBottom) -> fitPreview());
+                                             oldLeft, oldTop, oldRight, oldBottom) -> fitPreview());
         preview = new Preview();
         cameraFrame.addView(preview, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout.LayoutParams previewSpace = new LinearLayout.LayoutParams(-1, dp(244));
@@ -212,6 +231,110 @@ public final class MainActivity extends Activity {
             if (cameraFeed != null) cameraFeed.toggleFlash();
         });
         add(dock, flashButton, -1, 10);
+
+        sourceButton = control(false);
+        sourceButton.setOnClickListener(view -> {
+            UiKit.feedback(view);
+            selectDeviceCamera(imageSource == null);
+        });
+        add(dock, sourceButton, -1, 10);
+
+        Button addressButton = control(false);
+        addressButton.setText(english("Device address"));
+        addressButton.setOnClickListener(view -> showAddressDialog());
+        add(dock, addressButton, -1, 10);
+    }
+
+    private ImageSource createDeviceSource() {
+        android.content.Context app = getApplicationContext();
+        return new Esp32ImageSource(DeviceConfig.loadAddress(this),
+                url -> DeviceConfig.open(app, url),
+                new Esp32ImageSource.Listener() {
+                    @Override
+                    public void onStatus(DeviceStatus reading) {
+                        latestStatus = reading;
+                        statusUnavailable = reading == null;
+                        renderDevice();
+                    }
+
+                    @Override
+                    public void onConnectionLost(FrameSink sink) {
+                        fallBackToPhone(sink);
+                    }
+                });
+    }
+
+    private void selectDeviceCamera(boolean device) {
+        boolean wasDescribing = describing;
+        setImageSource(device ? createDeviceSource() : null);
+        if (wasDescribing) toggleDescription(); // restart on the new source
+        else Speaker.say(device ? "Device camera selected" : "Phone camera selected");
+    }
+
+    private void fallBackToPhone(FrameSink sink) {
+        if (sink != activeSink) return; // old session, or already handled
+        setImageSource(null);           // stops polling and detection
+        deviceMessage = DeviceConfig.isVpnActive(this)
+                ? "Device disconnected. A VPN may be blocking the local network."
+                : "Device disconnected. Using the phone camera.";
+        renderDevice();
+        Speaker.sayArabic("\u0627\u0644\u062c\u0647\u0627\u0632 \u0641\u0635\u0644", "Device disconnected");
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+            return;
+        }
+        startDescription(false); // no "Searching": it would cut off the announcement
+        nextAutomaticSpeech = SystemClock.elapsedRealtime() + 3500;
+    }
+
+    private void showAddressDialog() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(DeviceConfig.loadAddress(this));
+        input.setContentDescription("Device IP address and port");
+        input.setHint("192.168.1.5:8080");
+        addressDialog = new AlertDialog.Builder(this)
+                .setTitle("Device address")
+                .setView(input)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    String address = DeviceConfig.normalize(input.getText().toString());
+                    if (address == null) {
+                        Speaker.say("Enter a local network I P address");
+                        return;
+                    }
+                    DeviceConfig.saveAddress(this, address);
+                    if (imageSource != null) selectDeviceCamera(true);
+                    else Speaker.say("Device address saved");
+                })
+                .show();
+        VoiceControl.trackDialog(this, addressDialog);
+    }
+
+    private void renderDevice() {
+        String text;
+        if (imageSource == null) {
+            text = deviceMessage;
+        } else if (!describing) {
+            text = "Device camera: " + DeviceConfig.loadAddress(this);
+        } else if (latestStatus != null) {
+            text = "Front " + latestStatus.frontMm + " mm, overhead " + latestStatus.upMm
+                    + " mm, tilt " + latestStatus.tiltDeg + "\u00b0";
+        } else {
+            text = statusUnavailable ? "Sensor readings unavailable" : "Waiting for sensor readings";
+        }
+        if (describing && imageSource != null && lastRequestToSpeechMs > 0) {
+            text += "\nRequest to speech call: " + lastRequestToSpeechMs + " ms";
+        }
+        deviceText.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        deviceText.setText(english(text == null ? "" : text));
+        sourceButton.setText(english(imageSource == null ? "Use device camera" : "Use phone camera"));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean(STATE_DEVICE, imageSource != null);
     }
 
     private void toggleDescription() {
@@ -240,6 +363,10 @@ public final class MainActivity extends Activity {
     }
 
     private void startDescription() {
+        startDescription(true);
+    }
+
+    private void startDescription(boolean announce) {
         if (describing) return;
         describing = true;
         cameraMessage = null;
@@ -252,8 +379,9 @@ public final class MainActivity extends Activity {
         emptyFrames = 0;
         repeatAfterAbsence = false;
         nextAutomaticSpeech = 0;
+        deviceMessage = null;
         renderState();
-        scheduleSpeech("Searching", 900);
+        if (announce) scheduleSpeech("Searching", 900);
         if (imageSource != null) {
             startExternalSource(imageSource);
             return;
@@ -322,7 +450,9 @@ public final class MainActivity extends Activity {
         if (describing) stopDescription();
         imageSource = source;
         cameraMessage = null;
+        deviceMessage = null;
         renderState();
+        VoiceControl.commandsChanged();
     }
 
     /**
@@ -341,8 +471,14 @@ public final class MainActivity extends Activity {
     private void startExternalSource(ImageSource source) {
         FrameSink sink = frameProcessor.start(new BitmapDetectionProcessor.Callback() {
             @Override
-            public void onDetection(YoloDetector.Detection detection) {
+            public void onDetection(YoloDetector.Detection detection, FrameTiming timing,
+                                    Bitmap frame) {
+                // The old frame is left to the garbage collector: the renderer may still use it.
+                deviceFrame = frame;
+                preview.invalidate();
+                currentTiming = timing;
                 updateDetection(detection);
+                currentTiming = null;
             }
 
             @Override
@@ -418,6 +554,10 @@ public final class MainActivity extends Activity {
             cameraFeed = null;
         }
         stopExternalSource();
+        latestStatus = null;
+        statusUnavailable = false;
+        deviceFrame = null;
+        lastRequestToSpeechMs = 0;
         cancelSpeech();
         previewSize = null;
         previewAttached = false;
@@ -451,6 +591,7 @@ public final class MainActivity extends Activity {
         } else {
             candidate = category;
             consecutive = 1;
+            if (currentTiming != null) candidateSince = currentTiming.requestStart;
         }
 
         String pos = detection.position();
@@ -465,7 +606,32 @@ public final class MainActivity extends Activity {
         repeatAfterAbsence = false;
         renderResult();
         UiKit.feedback(heading);
-        speakResult(0);
+        if (currentTiming == null) speakResult(0);
+        else speakDeviceResult(currentTiming);
+    }
+
+    /** speakResult for device frames, with latency logging. */
+    private void speakDeviceResult(FrameTiming timing) {
+        long accepted = SystemClock.elapsedRealtime();
+        nextAutomaticSpeech = accepted + 2800;
+        String sentence = categories.get(lastResult) + " " + lastPosition;
+        cancelSpeech();
+        long requested = SystemClock.elapsedRealtime();
+        long total = requested - timing.requestStart;
+        lastRequestToSpeechMs = total;
+        renderDevice();
+        Speaker.say(sentence, () -> android.util.Log.i("HMS latency", "speech started (not finished) "
+                + (SystemClock.elapsedRealtime() - timing.requestStart) + "ms after capture request"));
+        android.util.Log.i("HMS latency", "\"" + sentence + "\" requestStart=" + timing.requestStart
+                + " responseDone=" + timing.responseDone + " decodeDone=" + timing.decodeDone
+                + " inferenceDone=" + timing.inferenceDone + " accepted=" + accepted
+                + " speechRequested=" + requested
+                + " | http=" + (timing.responseDone - timing.requestStart)
+                + "ms decode=" + (timing.decodeDone - timing.responseDone)
+                + "ms inference=" + (timing.inferenceDone - timing.inferenceStart)
+                + "ms requestToSpeechCall=" + total
+                + "ms firstMatchingRequestToSpeechCall=" + (requested - candidateSince) + "ms");
+        android.util.Log.i("HMS latency", "requestToSpeechCall " + latency.add(total));
     }
 
     private void renderState() {
@@ -481,6 +647,7 @@ public final class MainActivity extends Activity {
         cameraFrame.setBackgroundColor(describing ? INK : PAPER);
         livePreview.setVisibility(describing && imageSource == null ? View.VISIBLE : View.INVISIBLE);
         preview.invalidate();
+        renderDevice();
     }
 
     private void renderResult() {
@@ -545,6 +712,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (addressDialog != null) addressDialog.dismiss();
         frameProcessor.shutdown();
         modelWorker.execute(() -> {
             try {
@@ -629,6 +797,7 @@ public final class MainActivity extends Activity {
 
     private final class Preview extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint framePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
         private final Paint boxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint tagBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint tagTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -672,8 +841,14 @@ public final class MainActivity extends Activity {
             canvas.clipPath(outline);
             if (!describing) {
                 drawRestingFrame(canvas, w, h);
-            } else if (imageSource == null && currentDetection != null && currentDetection.category >= 0) {
-                drawDetectionBox(canvas, currentDetection);
+            } else {
+                // Where the picture is: the camera surface, or the device frame drawn here.
+                RectF image = imageSource == null ? new RectF(livePreview.getLeft(),
+                        livePreview.getTop(), livePreview.getRight(), livePreview.getBottom())
+                        : drawDeviceFrame(canvas, w, h);
+                if (image != null && currentDetection != null && currentDetection.category >= 0) {
+                    drawDetectionBox(canvas, currentDetection, image);
+                }
             }
             paint.setColor(Color.WHITE);
             paint.setStrokeWidth(dp(2));
@@ -685,11 +860,23 @@ public final class MainActivity extends Activity {
             canvas.restore();
         }
 
-        private void drawDetectionBox(Canvas canvas, YoloDetector.Detection det) {
-            float previewLeft = livePreview.getLeft();
-            float previewTop = livePreview.getTop();
-            float previewW = livePreview.getWidth();
-            float previewH = livePreview.getHeight();
+        /** Draws the device image fitted and centred; returns its area, or null if none yet. */
+        private RectF drawDeviceFrame(Canvas canvas, float w, float h) {
+            if (deviceFrame == null) return null;
+            float scale = Math.min(w / deviceFrame.getWidth(), h / deviceFrame.getHeight());
+            float width = deviceFrame.getWidth() * scale;
+            float height = deviceFrame.getHeight() * scale;
+            RectF area = new RectF((w - width) / 2, (h - height) / 2,
+                    (w + width) / 2, (h + height) / 2);
+            canvas.drawBitmap(deviceFrame, null, area, framePaint);
+            return area;
+        }
+
+        private void drawDetectionBox(Canvas canvas, YoloDetector.Detection det, RectF image) {
+            float previewLeft = image.left;
+            float previewTop = image.top;
+            float previewW = image.width();
+            float previewH = image.height();
             if (previewW <= 0) return;
             if (previewH <= 0) return;
 

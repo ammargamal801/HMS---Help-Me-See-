@@ -2,21 +2,14 @@ package org.hms.prototype;
 
 import android.graphics.Bitmap;
 
-/**
- * Where an external image source delivers its frames. Each sink belongs to ONE description session.
- * After that session ends, the sink ignores everything, so a late HTTP response cannot reach a
- * newer session.
- */
+/** Where an external source delivers frames. Each sink belongs to ONE description session. */
 interface FrameSink {
+    /** False while the detector is busy or after the session ended; do not fetch a frame then. */
+    boolean isReady();
+
     /**
-     * Safe to call from any thread; a background thread is recommended because the image is copied.
-     *
-     * The caller keeps ownership of the bitmap. It is copied before this method returns, and is
-     * never modified or recycled here. Do not recycle or modify it while this call is running.
-     *
-     * @return true if the frame was accepted; false if it was dropped (session ended, detector
-     *         busy, too soon after the previous frame, or invalid bitmap). Dropped frames are not
-     *         queued, so just send the next one.
+     * Takes ownership of the bitmap: it is recycled if dropped or stale, otherwise passed to the
+     * session callback for the preview. The caller must not use it again. Nothing is queued.
      */
-    boolean onImageReceived(Bitmap bitmap);
+    boolean onImageReceived(Bitmap bitmap, FrameTiming timing);
 }
