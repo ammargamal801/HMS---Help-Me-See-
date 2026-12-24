@@ -48,6 +48,22 @@ public final class LocationTracker {
     private LocationUploader uploader;
     private boolean running;
     private long lastDeliveredTime;
+    // static so SosManager can read the latest fix without holding a tracker instance.
+    // Safe here because only one tracker runs (inside UserLocationSharer).
+    private static volatile Location latestLocation;
+
+    /** Latest fix, or null if there is none or it is older than MAX_UPLOAD_AGE_MS. */
+    public static Location getLatestLocation() {
+        Location location = latestLocation;
+
+        if (location == null) return null;
+
+        long age = System.currentTimeMillis() - location.getTime();
+
+        if (age < 0 || age > MAX_UPLOAD_AGE_MS) return null;
+
+        return new Location(location);
+    }
 
     private final LocationCallback callback = new LocationCallback() {
         @Override
@@ -103,6 +119,7 @@ public final class LocationTracker {
                 .setWaitForAccurateLocation(false)
                 .build();
         running = true;
+
         try {
             client.requestLocationUpdates(request, callback, Looper.getMainLooper())
                     .addOnFailureListener(error -> listener.onUnavailable(
@@ -131,6 +148,7 @@ public final class LocationTracker {
         long time = location.getTime();
         if (time < lastDeliveredTime) return; // ignore an older fix that arrives late
         lastDeliveredTime = time;
+        latestLocation = new Location(location);
         listener.onLocation(location.getLatitude(), location.getLongitude(), time);
         // Never upload an old cached position as if it were current.
         boolean fresh = System.currentTimeMillis() - time <= MAX_UPLOAD_AGE_MS;

@@ -1,16 +1,19 @@
+
 package org.hms.prototype;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.view.View;
-
-import java.lang.ref.WeakReference;
 import android.content.Context;
 import android.location.Location;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.View;
+
+import java.lang.ref.WeakReference;
+import java.util.HashMap;
+import java.util.Map;
 
 import com.google.android.gms.location.CurrentLocationRequest;
 import com.google.android.gms.location.FusedLocationProviderClient;
@@ -22,29 +25,25 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 
-import java.util.HashMap;
-import java.util.Map;
-
 /**
  * The one and only SOS logic. The Home SOS button AND the voice command call the same method:
  *
- *     SosManager.sendSos(context, callback);      // callback may be null
+ * SosManager.sendSos(context, callback);
  *
- * It gets a real current location, writes alerts/{newId} = { userUid, lat, lng, time },
+ * It uses the freshest location available (tracker cache, then Android's last known
+ * location, both at most 60 seconds old), and falls back to a new current location
+ * request only if neither is available. Then it writes alerts/{newId} = { userUid, lat, lng, time },
  * and speaks "Help request sent" ONLY after Firestore confirmed the write.
- * Call it on the main thread. It needs the location permission (UserLocationSharer asks for it).
  */
 public final class SosManager {
+
     public static final String SUCCESS_MESSAGE = "Help request sent";
 
     public interface Callback {
-        /** Firestore confirmed the alert and confirmation was queued for speech. */
         void onSuccess();
 
-        /** Nothing was sent. reason is short and readable. It was already spoken. */
         void onFailure(String reason);
 
-        /** No server answer yet (offline). The alert stays queued and is sent when online. */
         default void onWaitingForConnection() {}
     }
 
@@ -52,7 +51,7 @@ public final class SosManager {
     private static final long LOCATION_MAX_AGE_MS = 60_000L;
     private static final long WRITE_SLOW_MS = 15_000L;
 
-    private static Request active; // main thread only
+    private static Request active;
     static final String TAG = "HMS SOS";
 
     private static final class Request {
@@ -62,12 +61,16 @@ public final class SosManager {
 
         Request(Context context, Callback callback) {
             this.callback = callback;
-            senderView = new WeakReference<>(context instanceof Activity
-                    ? ((Activity) context).getWindow().getDecorView() : null);
+            senderView = new WeakReference<>(
+                    context instanceof Activity
+                            ? ((Activity) context).getWindow().getDecorView()
+                            : null
+            );
         }
 
         void log(String stage) {
-            Log.i(TAG, stage + " at " + (SystemClock.elapsedRealtime() - started) + " ms");
+            Log.i(TAG, stage + " at "
+                    + (SystemClock.elapsedRealtime() - started) + " ms");
         }
 
         void release() {
@@ -80,62 +83,149 @@ public final class SosManager {
     public static void sendSos(Context context, Callback callback) {
         Request attempt = new Request(context, callback);
         attempt.log("trigger pressed or spoken");
+
         Context app = context.getApplicationContext();
         Speaker.init(app);
 
         if (active != null) {
             Speaker.say("A help request is already being sent.");
-            if (callback != null) callback.onFailure("A help request is already being sent.");
+            if (callback != null) {
+                callback.onFailure("A help request is already being sent.");
+            }
             return;
         }
+
         FirebaseUser me = FirebaseAuth.getInstance().getCurrentUser();
+
         if (me == null) {
             fail("You are not signed in.", callback);
             return;
         }
+
         if (!LocationTracker.hasPermission(app)) {
             fail("Location permission is not granted.", callback);
             return;
         }
+
         active = attempt;
-        Speaker.say("Sending help request", () -> attempt.log("sending speech started"));
+
+        Speaker.say("Sending help request",
+                () -> attempt.log("sending speech started"));
+
         getLocation(app, me.getUid(), attempt);
     }
 
-    @SuppressLint("MissingPermission") // sendSos() checked the permission just before
-    private static void getLocation(Context app, String uid, Request attempt) {
+    @SuppressLint("MissingPermission")
+    private static void getLocation(
+            Context app,
+            String uid,
+            Request attempt
+    ) {
+        FusedLocationProviderClient client =
+                LocationServices.getFusedLocationProviderClient(app);
+
+        Location cached = LocationTracker.getLatestLocation();
+
+        if (cached != null && valid(cached)) {
+            attempt.log("cached location used");
+
+            writeAlert(
+                    uid,
+                    cached.getLatitude(),
+                    cached.getLongitude(),
+                    attempt
+            );
+            return;
+        }
+
+        client.getLastLocation()
+                .addOnSuccessListener(last -> {
+                    long age = last == null
+                            ? -1
+                            : System.currentTimeMillis() - last.getTime();
+
+                    if (last != null
+                            && valid(last)
+                            && age >= 0
+                            && age <= LOCATION_MAX_AGE_MS) {
+
+                        attempt.log("last known location used");
+
+                        writeAlert(
+                                uid,
+                                last.getLatitude(),
+                                last.getLongitude(),
+                                attempt
+                        );
+
+                    } else {
+                        requestCurrentLocation(client, uid, attempt);
+                    }
+                })
+                .addOnFailureListener(error ->
+                        requestCurrentLocation(client, uid, attempt)
+                );
+    }
+
+    @SuppressLint("MissingPermission")
+    private static void requestCurrentLocation(
+            FusedLocationProviderClient client,
+            String uid,
+            Request attempt
+    ) {
         Callback callback = attempt.callback;
-        FusedLocationProviderClient client = LocationServices.getFusedLocationProviderClient(app);
-        CurrentLocationRequest request = new CurrentLocationRequest.Builder()
-                .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
-                .setDurationMillis(LOCATION_TIMEOUT_MS)
-                .setMaxUpdateAgeMillis(LOCATION_MAX_AGE_MS)
-                .build();
+
+        CurrentLocationRequest request =
+                new CurrentLocationRequest.Builder()
+                        .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+                        .setDurationMillis(LOCATION_TIMEOUT_MS)
+                        .setMaxUpdateAgeMillis(LOCATION_MAX_AGE_MS)
+                        .build();
+
         try {
             attempt.log("location requested");
-            client.getCurrentLocation(request, new CancellationTokenSource().getToken())
-                    .addOnSuccessListener(location -> {
-                        attempt.log("location returned");
-                        if (location == null || !valid(location)) {
-                            attempt.release();
-                            fail("Could not get your location. Turn on Location and try again.",
-                                    callback);
-                            return;
-                        }
-                        writeAlert(uid, location.getLatitude(), location.getLongitude(), attempt);
-                    })
-                    .addOnFailureListener(error -> {
-                        attempt.release();
-                        fail("Could not get your location.", callback);
-                    });
+
+            client.getCurrentLocation(
+                    request,
+                    new CancellationTokenSource().getToken()
+            ).addOnSuccessListener(location -> {
+                attempt.log("location returned");
+
+                if (location == null || !valid(location)) {
+                    attempt.release();
+                    fail(
+                            "Could not get your location. Turn on Location and try again.",
+                            callback
+                    );
+                    return;
+                }
+
+                writeAlert(
+                        uid,
+                        location.getLatitude(),
+                        location.getLongitude(),
+                        attempt
+                );
+
+            }).addOnFailureListener(error -> {
+                attempt.release();
+                fail("Could not get your location.", callback);
+            });
+
         } catch (SecurityException error) {
             attempt.release();
             fail("Location permission is not granted.", callback);
         }
     }
 
-    private static void writeAlert(String uid, double lat, double lng, Request attempt) {
+    private static void writeAlert(
+            String uid,
+            double lat,
+            double lng,
+            Request attempt
+    ) {
         Callback callback = attempt.callback;
+
         Map<String, Object> data = new HashMap<>();
         data.put(FirestorePaths.F_USER_UID, uid);
         data.put(FirestorePaths.F_LAT, lat);
@@ -144,46 +234,80 @@ public final class SosManager {
 
         Handler handler = new Handler(Looper.getMainLooper());
         boolean[] finished = {false};
+
         Runnable slow = () -> {
             if (finished[0]) return;
-            attempt.release(); // allow another try; a second queued alert is better than none
-            Speaker.say("No connection. Your help request is waiting to be sent.");
-            if (callback != null) callback.onWaitingForConnection();
+
+            attempt.release();
+            Speaker.say(
+                    "No connection. Your help request is waiting to be sent."
+            );
+
+            if (callback != null) {
+                callback.onWaitingForConnection();
+            }
         };
+
         handler.postDelayed(slow, WRITE_SLOW_MS);
 
         attempt.log("write submitted to Firestore SDK");
-        FirebaseFirestore.getInstance().collection(FirestorePaths.ALERTS).add(data)
+
+        FirebaseFirestore.getInstance()
+                .collection(FirestorePaths.ALERTS)
+                .add(data)
                 .addOnSuccessListener(ref -> {
                     attempt.log("write confirmed");
+
                     finished[0] = true;
                     handler.removeCallbacks(slow);
                     attempt.release();
+
                     View sender = attempt.senderView.get();
-                    if (sender != null && sender.isAttachedToWindow()) UiKit.feedback(sender);
-                    Speaker.say(SUCCESS_MESSAGE, () -> attempt.log("confirmation speech started"));
-                    if (callback != null) callback.onSuccess();
+
+                    if (sender != null && sender.isAttachedToWindow()) {
+                        UiKit.feedback(sender);
+                    }
+
+                    Speaker.say(
+                            SUCCESS_MESSAGE,
+                            () -> attempt.log("confirmation speech started")
+                    );
+
+                    if (callback != null) {
+                        callback.onSuccess();
+                    }
                 })
                 .addOnFailureListener(error -> {
                     attempt.log("write failed");
+
                     finished[0] = true;
                     handler.removeCallbacks(slow);
                     attempt.release();
-                    fail(FirestoreErrors.isPermissionDenied(error)
-                            ? "Not allowed. Make sure you are signed in with a user account."
-                            : FirestoreErrors.describe(error), callback);
+
+                    fail(
+                            FirestoreErrors.isPermissionDenied(error)
+                                    ? "Not allowed. Make sure you are signed in with a user account."
+                                    : FirestoreErrors.describe(error),
+                            callback
+                    );
                 });
     }
 
     private static boolean valid(Location location) {
         double lat = location.getLatitude();
         double lng = location.getLongitude();
-        return !Double.isNaN(lat) && !Double.isNaN(lng)
-                && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+
+        return !Double.isNaN(lat)
+                && !Double.isNaN(lng)
+                && lat >= -90 && lat <= 90
+                && lng >= -180 && lng <= 180;
     }
 
     private static void fail(String reason, Callback callback) {
         Speaker.say("Help request failed. " + reason);
-        if (callback != null) callback.onFailure(reason);
+
+        if (callback != null) {
+            callback.onFailure(reason);
+        }
     }
 }
