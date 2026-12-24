@@ -3,6 +3,18 @@ plugins {
     id 'com.google.gms.google-services' version '4.4.3'
 }
 
+// Optional local-only device key (see tools/mock_esp32/README.md). local.properties is git-ignored.
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+def deviceKey = localProperties.getProperty('hms.device.key', '').trim()
+if (deviceKey.isEmpty()) {
+    logger.warn('WARNING: hms.device.key is not set in local.properties. The app builds, but the device camera will refuse to start.')
+}
+def quotedDeviceKey = '"' + deviceKey.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
 android {
     namespace 'org.hms.prototype'
     compileSdk 35
@@ -14,6 +26,11 @@ android {
         targetSdk 34
         versionCode 4
         versionName '0.4'
+        buildConfigField 'String', 'HMS_DEVICE_KEY', quotedDeviceKey
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

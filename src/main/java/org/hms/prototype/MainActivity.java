@@ -247,8 +247,8 @@ public final class MainActivity extends Activity {
 
     private ImageSource createDeviceSource() {
         android.content.Context app = getApplicationContext();
-        return new Esp32ImageSource(DeviceConfig.loadAddress(this),
-                url -> DeviceConfig.open(app, url),
+        return new Esp32ImageSource(DeviceConfig.loadAddress(this), DeviceAuth.keyForRequests(),
+                (host, port, timeout) -> DeviceConfig.connect(app, host, port, timeout),
                 new Esp32ImageSource.Listener() {
                     @Override
                     public void onStatus(DeviceStatus reading) {
@@ -259,7 +259,12 @@ public final class MainActivity extends Activity {
 
                     @Override
                     public void onConnectionLost(FrameSink sink) {
-                        fallBackToPhone(sink);
+                        fallBackToPhone(sink, false);
+                    }
+
+                    @Override
+                    public void onAuthRejected(FrameSink sink) {
+                        fallBackToPhone(sink, true);
                     }
                 });
     }
@@ -271,14 +276,19 @@ public final class MainActivity extends Activity {
         else Speaker.say(device ? "Device camera selected" : "Phone camera selected");
     }
 
-    private void fallBackToPhone(FrameSink sink) {
+    private void fallBackToPhone(FrameSink sink, boolean keyRejected) {
         if (sink != activeSink) return; // old session, or already handled
         setImageSource(null);           // stops polling and detection
-        deviceMessage = DeviceConfig.isVpnActive(this)
-                ? "Device disconnected. A VPN may be blocking the local network."
-                : "Device disconnected. Using the phone camera.";
+        if (keyRejected) {
+            deviceMessage = "The device rejected the key. Check hms.device.key and the device setting.";
+        } else {
+            deviceMessage = DeviceConfig.isVpnActive(this)
+                    ? "Device disconnected. A VPN may be blocking the local network."
+                    : "Device disconnected. Using the phone camera.";
+        }
         renderDevice();
-        Speaker.sayArabic("\u0627\u0644\u062c\u0647\u0627\u0632 \u0641\u0635\u0644", "Device disconnected");
+        if (keyRejected) Speaker.say("Device key rejected");
+        else Speaker.sayArabic("\u0627\u0644\u062c\u0647\u0627\u0632 \u0641\u0635\u0644", "Device disconnected");
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
             return;
@@ -469,6 +479,14 @@ public final class MainActivity extends Activity {
     }
 
     private void startExternalSource(ImageSource source) {
+        String problem = DeviceAuth.configurationError();
+        if (problem != null) { // no key in local.properties, or an unusable one: never send unauthenticated
+            stopDescription();
+            cameraMessage = problem;
+            renderState();
+            scheduleSpeech("The device key is missing.", 350);
+            return;
+        }
         FrameSink sink = frameProcessor.start(new BitmapDetectionProcessor.Callback() {
             @Override
             public void onDetection(YoloDetector.Detection detection, FrameTiming timing,

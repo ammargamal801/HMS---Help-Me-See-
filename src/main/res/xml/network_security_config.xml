@@ -1,16 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The ESP32-CAM speaks plain HTTP and its IP address is chosen at run time. Android cannot
-  allow cleartext for an IP range, so it is permitted here and DeviceConfig.normalize()
-  restricts device requests to local IPv4 addresses. Keep all other app traffic on HTTPS.
+  No cleartext HTTP for any HTTP stack in this app (Firebase, Google, WebView, libraries).
+
+  The ESP32-CAM speaks plain HTTP at an address chosen at run time. Network Security Config
+  cannot express IP ranges, so it cannot allow "the device" declaratively. The device client
+  (DeviceHttp + Esp32ImageSource) therefore talks to the device over its own socket, which this
+  policy does not govern, and DeviceConfig.normalize() limits it to local IPv4 addresses.
+  Do not add HTTP calls elsewhere in the app.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true"/>
-    <!-- The remote services this app uses stay HTTPS-only. -->
-    <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="true">googleapis.com</domain>
-        <domain includeSubdomains="true">google.com</domain>
-        <domain includeSubdomains="true">firebaseio.com</domain>
-        <domain includeSubdomains="true">firebaseapp.com</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="false"/>
 </network-security-config>

@@ -10,12 +10,10 @@ import android.util.Log;
 
 import org.json.JSONException;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.Executors;
@@ -29,10 +27,20 @@ final class Esp32ImageSource implements ImageSource {
         /** null means readings are currently unavailable. */
         void onStatus(DeviceStatus status);
         void onConnectionLost(FrameSink sink);
+        /** The device answered 401 or 403: the key is wrong. Reported once; polling has stopped. */
+        void onAuthRejected(FrameSink sink);
+    }
+
+    /** The device refused the X-HMS-Key header. Retrying cannot help, so it is not a timeout. */
+    static final class AuthRejectedException extends IOException {
+        AuthRejectedException(int code) {
+            super("Device rejected the key (HTTP " + code + ")");
+        }
     }
 
     interface Connector {
-        HttpURLConnection open(URL url) throws IOException;
+        /** A connected socket; the caller closes it. */
+        Socket connect(String host, int port, int timeoutMs) throws IOException;
     }
 
     private static final String TAG = "HMS esp32";
@@ -47,20 +55,29 @@ final class Esp32ImageSource implements ImageSource {
     private static final int MAX_JPEG_BYTES = 1024 * 1024;
     private static final int MAX_STATUS_BYTES = 4096;
 
-    private final String address;
+    private final String host;
+    private final int port;
+    private final String keyValue; // X-HMS-Key value; required, never sent as null
     private final Connector connector;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile Run current;
 
-    Esp32ImageSource(String address, Connector connector, Listener listener) {
-        this.address = address;
+    /** address is "ip:port", as returned by DeviceConfig.normalize(). */
+    Esp32ImageSource(String address, String keyValue, Connector connector, Listener listener) {
+        int colon = address.lastIndexOf(':');
+        this.host = address.substring(0, colon);
+        this.port = Integer.parseInt(address.substring(colon + 1));
+        this.keyValue = keyValue;
         this.connector = connector;
         this.listener = listener;
     }
 
     @Override
     public void start(FrameSink sink) {
+        if (DeviceAuth.APPROVED && !DeviceAuth.isValidKey(keyValue)) {
+            throw new IllegalStateException("Device key missing or invalid");
+        }
         stop();
         Run run = new Run(sink);
         current = run;
@@ -78,11 +95,26 @@ final class Esp32ImageSource implements ImageSource {
     private final class Run {
         private final FrameSink sink;
         private final ScheduledExecutorService executor = Executors.newScheduledThreadPool(2);
-        private final Set<HttpURLConnection> open = new HashSet<>(); // guarded by "this"
+        private final Set<Socket> open = new HashSet<>(); // guarded by "this"
         private volatile boolean cancelled;
         private int captureFailures;
         private long failingSince;
         private int statusFailures;
+        private boolean terminal; // guarded by "this": lost or rejected was already reported
+
+        private synchronized boolean claimTerminal() {
+            if (terminal) return false;
+            terminal = true;
+            return true;
+        }
+
+        private void rejected() {
+            if (cancelled || !claimTerminal()) return;
+            cancel();
+            main.post(() -> {
+                if (current == this) listener.onAuthRejected(sink);
+            });
+        }
 
         Run(FrameSink sink) {
             this.sink = sink;
@@ -93,17 +125,23 @@ final class Esp32ImageSource implements ImageSource {
         }
 
         void cancel() {
-            HttpURLConnection[] inFlight;
+            Socket[] inFlight;
             synchronized (this) {
                 if (cancelled) return;
                 cancelled = true;
                 executor.shutdownNow();
-                inFlight = open.toArray(new HttpURLConnection[0]);
+                inFlight = open.toArray(new Socket[0]);
             }
             if (inFlight.length == 0) return;
             // Closing a socket can count as network work, so keep it off the UI thread.
             new Thread(() -> {
-                for (HttpURLConnection connection : inFlight) connection.disconnect();
+                for (Socket socket : inFlight) {
+                    try {
+                        socket.close();
+                    } catch (IOException ignored) {
+                        // already closed
+                    }
+                }
             }).start();
         }
 
@@ -120,12 +158,16 @@ final class Esp32ImageSource implements ImageSource {
                     if (cancelled) frame.recycle();
                     else sink.onImageReceived(frame, timing);
                 }
+            } catch (AuthRejectedException error) {
+                rejected();
+                return;
             } catch (IOException | RuntimeException | OutOfMemoryError error) {
                 if (cancelled) return;
                 if (captureFailures++ == 0) failingSince = started;
                 Log.w(TAG, "Capture failed (" + captureFailures + "): " + error);
                 if (captureFailures >= LOST_FAILURES
                         && SystemClock.elapsedRealtime() - failingSince >= LOST_AFTER_MS) {
+                    if (!claimTerminal()) return;
                     cancel();
                     main.post(() -> {
                         if (current == this) listener.onConnectionLost(sink);
@@ -143,6 +185,9 @@ final class Esp32ImageSource implements ImageSource {
                 DeviceStatus status = DeviceStatus.parse(new String(body, StandardCharsets.UTF_8));
                 statusFailures = 0;
                 publish(status);
+            } catch (AuthRejectedException error) {
+                rejected();
+                return;
             } catch (IOException | JSONException | RuntimeException error) {
                 if (cancelled) return;
                 Log.w(TAG, "Status failed: " + error);
@@ -159,44 +204,35 @@ final class Esp32ImageSource implements ImageSource {
 
         private byte[] fetch(String path, String contentType, int maxBytes) throws IOException {
             long deadline = SystemClock.elapsedRealtime() + RESPONSE_DEADLINE_MS;
-            HttpURLConnection connection = connector.open(new URL("http://" + address + path));
+            Socket socket = connector.connect(host, port, CONNECT_TIMEOUT_MS);
             synchronized (this) {
-                if (cancelled) throw new IOException("Stopped");
-                open.add(connection);
+                if (cancelled) {
+                    socket.close();
+                    throw new IOException("Stopped");
+                }
+                open.add(socket);
             }
             try {
-                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                connection.setReadTimeout(READ_TIMEOUT_MS);
-                connection.setUseCaches(false);
-                connection.setInstanceFollowRedirects(false);
-                connection.setRequestProperty("Connection", "close");
-                int code = connection.getResponseCode();
-                if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);
-                String type = connection.getContentType();
-                if (contentType != null && (type == null || !type.startsWith(contentType))) {
-                    throw new IOException("Unexpected Content-Type " + type);
+                socket.setSoTimeout(READ_TIMEOUT_MS);
+                DeviceHttp.Response response = DeviceHttp.get(socket, host + ":" + port, path,
+                        keyValue, maxBytes, deadline, () -> cancelled);
+                if (response.code == 401 || response.code == 403) {
+                    throw new AuthRejectedException(response.code);
                 }
-                int length = connection.getContentLength();
-                try (InputStream input = connection.getInputStream();
-                     ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                    byte[] chunk = new byte[8192];
-                    int count;
-                    while ((count = input.read(chunk)) != -1) {
-                        output.write(chunk, 0, count);
-                        if (cancelled || output.size() > maxBytes
-                                || SystemClock.elapsedRealtime() > deadline) {
-                            throw new IOException("Response aborted: stopped, too large or too slow");
-                        }
-                    }
-                    if (output.size() == 0 || (length >= 0 && output.size() != length)) {
-                        throw new IOException("Empty or incomplete response");
-                    }
-                    return output.toByteArray();
+                if (response.code != 200) throw new IOException("HTTP " + response.code);
+                if (contentType != null && (response.contentType == null
+                        || !response.contentType.toLowerCase(Locale.ROOT).startsWith(contentType))) {
+                    throw new IOException("Unexpected Content-Type " + response.contentType);
                 }
+                return response.body;
             } finally {
-                connection.disconnect();
+                try {
+                    socket.close();
+                } catch (IOException ignored) {
+                    // nothing left to release
+                }
                 synchronized (this) {
-                    open.remove(connection);
+                    open.remove(socket);
                 }
             }
         }

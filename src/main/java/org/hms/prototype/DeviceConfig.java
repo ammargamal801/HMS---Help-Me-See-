@@ -6,9 +6,8 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 
 import java.io.IOException;
-import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.net.URL;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -62,10 +61,23 @@ final class DeviceConfig {
     }
 
     /**
-     * Prefers Wi-Fi, because Android may route by mobile data when the Wi-Fi has no internet.
-     * A VPN can forbid apps from binding to Wi-Fi (EPERM); then the default route is used.
+     * Connects to the device. Prefers Wi-Fi, because Android may route by mobile data when the
+     * Wi-Fi has no internet. A VPN can forbid apps from binding to Wi-Fi (EPERM); then the
+     * default route is used.
      */
-    static HttpURLConnection open(Context context, URL url) throws IOException {
+    static Socket connect(Context context, String host, int port, int timeoutMs) throws IOException {
+        Socket socket = null;
+        try {
+            socket = open(context);
+            socket.connect(new InetSocketAddress(host, port), timeoutMs);
+            return socket;
+        } catch (IOException | RuntimeException error) {
+            if (socket != null) socket.close();
+            throw error;
+        }
+    }
+
+    private static Socket open(Context context) throws IOException {
         ConnectivityManager manager =
                 (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
         for (Network network : manager.getAllNetworks()) {
@@ -74,11 +86,13 @@ final class DeviceConfig {
                     && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                     && !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                     && canBind(network)) {
-                return (HttpURLConnection) network.openConnection(url);
+                Socket socket = new Socket();
+                network.bindSocket(socket);
+                return socket;
             }
         }
         // Binding refused, or no Wi-Fi client network (for example this phone is the hotspot).
-        return (HttpURLConnection) url.openConnection();
+        return new Socket();
     }
 
     /** Binds an unconnected socket, which fails at once when Android does not allow it. */
